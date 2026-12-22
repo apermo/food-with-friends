@@ -33,7 +33,8 @@ final class EventState {
 		return [
 			'event' => [
 				'closed'          => $event->is_closed(),
-				'closes_at'       => LocalDateTime::display( $event->closes_at() ),
+				// A past closing time does not apply anymore, the event was reopened.
+				'closes_at'       => $event->closes_at() > \time() ? LocalDateTime::display( $event->closes_at() ) : '',
 				'user_id'         => $user_id,
 				'can_participate' => Access::can_participate( $event, $user_id ),
 				'is_organizer'    => $is_organizer,

@@ -24,6 +24,8 @@ class EventPageTest extends RestTestCase {
 			[
 				'ID'           => $this->event_id,
 				'post_content' => 'Bring your own pan.',
+				// The test factory sets an excerpt, which real events do not have.
+				'post_excerpt' => '',
 			],
 		);
 	}
@@ -136,6 +138,47 @@ class EventPageTest extends RestTestCase {
 		$this->go_to( '/?post_type=food_friends_event&feed=rss2' );
 		the_post();
 		$this->assertStringNotContainsString( 'Bring your own pan.', get_the_content_feed( 'rss2' ) );
+	}
+
+	/**
+	 * Verifies an excerpt requested for the event is protected, whatever the current post is.
+	 *
+	 * @return void
+	 */
+	public function test_excerpt_is_hidden_next_to_other_posts(): void {
+		wp_set_current_user( 0 );
+		$this->go_to( (string) get_permalink( self::factory()->post->create() ) );
+		the_post();
+
+		$this->assertStringNotContainsString( 'Bring your own pan.', get_the_excerpt( $this->event_id ) );
+
+		wp_set_current_user( $this->guest );
+		$this->assertStringContainsString( 'Bring your own pan.', get_the_excerpt( $this->event_id ) );
+	}
+
+	/**
+	 * Verifies excerpts on the event page do not contain texts of the planner.
+	 *
+	 * @return void
+	 */
+	public function test_excerpt_does_not_contain_planner(): void {
+		$this->visit( $this->guest );
+
+		$this->assertSame( 'Bring your own pan.', get_the_excerpt( $this->event_id ) );
+	}
+
+	/**
+	 * Verifies a closing time in the past is not announced, e.g. after reopening.
+	 *
+	 * @return void
+	 */
+	public function test_past_closing_time_is_not_shown(): void {
+		$path = "/events/{$this->event_id}/items";
+
+		update_post_meta( $this->event_id, Event::META_CLOSES_AT, \time() + 3600 );
+		$this->assertNotSame( '', $this->send( $this->guest, 'GET', $path )->get_data()['event']['closes_at'] );
+		update_post_meta( $this->event_id, Event::META_CLOSES_AT, \time() - 3600 );
+		$this->assertSame( '', $this->send( $this->guest, 'GET', $path )->get_data()['event']['closes_at'] );
 	}
 
 	/**

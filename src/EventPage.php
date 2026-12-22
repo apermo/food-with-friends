@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Apermo\FoodWithFriends;
 
+use WP_Post;
+
 /**
  * Adds the planner to the page of an event.
  */
@@ -20,6 +22,8 @@ final class EventPage {
 		add_action( 'wp_enqueue_scripts', [ self::class, 'enqueue' ] );
 		// Runs after wpautop() and do_blocks(), which would change the added markup.
 		add_filter( 'the_content', [ self::class, 'filter_content' ], 20 );
+		// Excerpts can be requested for an event while another post is the current one, so the_content is not enough.
+		add_filter( 'get_the_excerpt', [ self::class, 'filter_excerpt' ], 20, 2 );
 	}
 
 	/**
@@ -81,17 +85,30 @@ final class EventPage {
 			return $content;
 		}
 
-		// Excerpts and feeds run through the same filter, the planner only works on the page itself.
-		if (
-			! is_singular( EventPostType::NAME )
-			|| is_feed()
-			|| ! in_the_loop()
-			|| ! Access::can_view( $event, $user_id )
-		) {
+		// Excerpts, embeds and feeds run through the same filter, the planner only works on the page itself.
+		$is_page = is_singular( EventPostType::NAME ) && in_the_loop() && ! is_feed() && ! is_embed();
+		if ( ! $is_page || doing_filter( 'get_the_excerpt' ) || ! Access::can_view( $event, $user_id ) ) {
 			return $content;
 		}
 
 		return self::facts( $event ) . $content . self::planner();
+	}
+
+	/**
+	 * Replaces the excerpt of an event for visitors who have to log in first.
+	 *
+	 * @param string       $excerpt Excerpt.
+	 * @param WP_Post|null $post    Post the excerpt belongs to.
+	 *
+	 * @return string
+	 */
+	public static function filter_excerpt( string $excerpt, ?WP_Post $post = null ): string {
+		$is_hidden = $post !== null
+			&& $post->post_type === EventPostType::NAME
+			&& get_current_user_id() === 0
+			&& ! Settings::is_public_view_enabled();
+
+		return $is_hidden ? __( 'Please log in to see this event.', 'food-with-friends' ) : $excerpt;
 	}
 
 	/**
