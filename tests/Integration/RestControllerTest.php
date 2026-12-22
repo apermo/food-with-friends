@@ -114,11 +114,9 @@ class RestControllerTest extends RestTestCase {
 			'POST',
 			"/events/{$this->event_id}/items",
 			[
-				'name'         => 'Shrimps',
-				'want'         => true,
-				'bring'        => true,
-				'bring_amount' => 500,
-				'unit'         => 'g',
+				'name'  => 'Shrimps',
+				'want'  => true,
+				'bring' => true,
 			],
 		);
 		$item     = $this->items->all( $this->event_id )[0];
@@ -127,7 +125,7 @@ class RestControllerTest extends RestTestCase {
 		$this->assertSame( 'Shrimps', $response->get_data()['items'][0]['name'] );
 		$this->assertSame( $this->guest, $item->author_id );
 		$this->assertSame( [ $this->guest ], $item->wants );
-		$this->assertSame( [ $this->guest => 500.0 ], $item->brings );
+		$this->assertSame( [ $this->guest => null ], $item->brings );
 	}
 
 	/**
@@ -153,17 +151,6 @@ class RestControllerTest extends RestTestCase {
 		$item_id = $this->create_item( $this->guest );
 
 		$this->assertSame( 400, $this->send( $this->guest, 'POST', $path, [ 'name' => '' ] )->get_status() );
-		$response = $this->send(
-			$this->guest,
-			'POST',
-			$path,
-			[
-				'name'         => 'Shrimps',
-				'bring'        => true,
-				'bring_amount' => -5,
-			],
-		);
-		$this->assertSame( 400, $response->get_status() );
 		$this->assertSame( 400, $this->send( $this->guest, 'PUT', "/items/$item_id", [ 'name' => '' ] )->get_status() );
 		$this->assertSame( 400, $this->send( $this->guest, 'PUT', "/items/$item_id/bring", [ 'amount' => 0 ] )->get_status() );
 

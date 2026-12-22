@@ -18,7 +18,7 @@ final class EventState {
 	 * @param array<int, Item> $items   Items of the event.
 	 * @param int              $user_id User ID.
 	 *
-	 * @return array{items: array<int, array<string, mixed>>}
+	 * @return array{event: array<string, mixed>, items: array<int, array<string, mixed>>}
 	 */
 	public static function for_user( Event $event, array $items, int $user_id ): array {
 		$user_ids = [];
@@ -29,6 +29,11 @@ final class EventState {
 		cache_users( \array_unique( $user_ids ) );
 
 		return [
+			'event' => [
+				'closed'          => $event->is_closed(),
+				'can_participate' => Access::can_participate( $event, $user_id ),
+				'is_organizer'    => Access::is_organizer( $event, $user_id ),
+			],
 			'items' => \array_map( static fn ( Item $item ): array => self::item( $event, $item, $user_id ), $items ),
 		];
 	}

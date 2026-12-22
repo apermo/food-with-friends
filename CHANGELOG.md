@@ -13,3 +13,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Food event post type with date, number of people, closing time and comments
 - Storage for items, requests and pledges
 - REST endpoints to add items, request them and pledge to bring them
+- Requests and pledges close at the closing time, the organizer can close early and reopen

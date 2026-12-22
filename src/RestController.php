@@ -50,6 +50,7 @@ final class RestController {
 	public function register_routes(): void {
 		$this->route( self::EVENT_ROUTE . '/items', WP_REST_Server::READABLE, $this->list_items( ... ), $this->can_view( ... ) );
 		$this->route( self::EVENT_ROUTE . '/items', WP_REST_Server::CREATABLE, $this->create_item( ... ), $this->can_participate( ... ) );
+		$this->route( self::EVENT_ROUTE . '/closed', 'PUT', $this->set_closed( ... ), $this->can_organize( ... ) );
 		$this->route( self::ITEM_ROUTE, 'PUT', $this->update_item( ... ), $this->can_edit_item( ... ) );
 		$this->route( self::ITEM_ROUTE, 'DELETE', $this->delete_item( ... ), $this->can_edit_item( ... ) );
 		$this->route( self::ITEM_ROUTE . '/want', 'PUT', $this->set_want( ... ), $this->can_respond( ... ) );
@@ -81,7 +82,7 @@ final class RestController {
 	public function can_participate( WP_REST_Request $request ): bool|WP_Error {
 		$event = Event::find( (int) $request['event_id'] );
 
-		return $event === null ? $this->not_found() : Access::can_participate( $event, get_current_user_id() );
+		return $this->check_participation( $event );
 	}
 
 	/**
@@ -95,7 +96,7 @@ final class RestController {
 		$item  = $this->items->find( (int) $request['item_id'] );
 		$event = Event::find( $item->event_id ?? 0 );
 
-		return $event === null ? $this->not_found() : Access::can_participate( $event, get_current_user_id() );
+		return $this->check_participation( $event );
 	}
 
 	/**
@@ -113,7 +114,25 @@ final class RestController {
 			return $this->not_found();
 		}
 
-		return Access::can_edit_item( $event, $item, get_current_user_id() );
+		$participation = $this->check_participation( $event );
+
+		return $participation === true ? Access::can_edit_item( $event, $item, get_current_user_id() ) : $participation;
+	}
+
+	/**
+	 * Checks whether the current user organizes the event.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return bool|WP_Error
+	 */
+	public function can_organize( WP_REST_Request $request ): bool|WP_Error {
+		$event = Event::find( (int) $request['event_id'] );
+		if ( $event === null ) {
+			return $this->not_found();
+		}
+
+		return Access::can_view( $event, get_current_user_id() ) && Access::is_organizer( $event, get_current_user_id() );
 	}
 
 	/**
@@ -140,8 +159,6 @@ final class RestController {
 		$event_id = (int) $request['event_id'];
 		$user_id  = get_current_user_id();
 		$data     = ItemData::from_input( $request->get_params() );
-		$brings   = $request['bring'] === true;
-		$amount   = $brings ? ItemData::parse_amount( $request['bring_amount'] ) : null;
 
 		$item_id = $this->items->create( $event_id, $data, $user_id );
 		if ( $item_id === 0 ) {
@@ -155,11 +172,30 @@ final class RestController {
 		if ( $request['want'] === true ) {
 			$this->items->set_want( $item_id, $user_id );
 		}
-		if ( $brings ) {
-			$this->items->set_bring( $item_id, $user_id, $amount );
+		if ( $request['bring'] === true ) {
+			$this->items->set_bring( $item_id, $user_id, null );
 		}
 
 		return $this->state( $event_id, 201 );
+	}
+
+	/**
+	 * Closes or reopens requests and pledges.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 *
+	 * @throws InvalidInput If the new state is missing.
+	 */
+	public function set_closed( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		if ( ! \is_bool( $request['closed'] ) ) {
+			throw new InvalidInput( __( 'The new state is missing.', 'food-with-friends' ) );
+		}
+
+		Event::find( (int) $request['event_id'] )?->set_closed( $request['closed'] );
+
+		return $this->state( (int) $request['event_id'] );
 	}
 
 	/**
@@ -245,6 +281,34 @@ final class RestController {
 		$this->items->remove_bring( (int) $request['item_id'], get_current_user_id() );
 
 		return $this->state_of_item( $request );
+	}
+
+	/**
+	 * Checks whether the current user may take part in the event and explains a closed event.
+	 *
+	 * @param Event|null $event Event.
+	 *
+	 * @return bool|WP_Error
+	 */
+	private function check_participation( ?Event $event ): bool|WP_Error {
+		if ( $event === null ) {
+			return $this->not_found();
+		}
+
+		$user_id = get_current_user_id();
+		if ( Access::can_participate( $event, $user_id ) ) {
+			return true;
+		}
+
+		if ( $user_id > 0 && Access::can_view( $event, $user_id ) ) {
+			return new WP_Error(
+				'food_friends_closed',
+				__( 'Requests and pledges are closed.', 'food-with-friends' ),
+				[ 'status' => 403 ],
+			);
+		}
+
+		return false;
 	}
 
 	/**

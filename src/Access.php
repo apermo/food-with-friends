@@ -40,13 +40,17 @@ final class Access {
 	/**
 	 * Checks whether a user may add items and respond to them.
 	 *
+	 * The organizer can still correct a closed event.
+	 *
 	 * @param Event $event   Event.
 	 * @param int   $user_id User ID.
 	 *
 	 * @return bool
 	 */
 	public static function can_participate( Event $event, int $user_id ): bool {
-		return $user_id > 0 && self::can_view( $event, $user_id );
+		return $user_id > 0
+			&& self::can_view( $event, $user_id )
+			&& ( ! $event->is_closed() || self::is_organizer( $event, $user_id ) );
 	}
 
 	/**

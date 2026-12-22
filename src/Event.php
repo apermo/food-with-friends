@@ -16,6 +16,11 @@ final class Event {
 	public const META_PEOPLE    = '_food_friends_people';
 
 	/**
+	 * Holds the manual state, "1" for closed and "0" for reopened. Not set while the closing time decides.
+	 */
+	private const META_CLOSED = '_food_friends_closed';
+
+	/**
 	 * Wraps an event post.
 	 *
 	 * @param WP_Post $post Event post.
@@ -75,6 +80,47 @@ final class Event {
 	 */
 	public function people(): int {
 		return $this->int_meta( self::META_PEOPLE );
+	}
+
+	/**
+	 * Checks whether requests and pledges are closed.
+	 *
+	 * @param int|null $timestamp Unix timestamp to check for, defaults to the current time.
+	 *
+	 * @return bool
+	 */
+	public function is_closed( ?int $timestamp = null ): bool {
+		$manual = get_post_meta( $this->post->ID, self::META_CLOSED, true );
+		if ( $manual !== '' ) {
+			return $manual === '1';
+		}
+
+		return $this->closes_at() > 0 && ( $timestamp ?? \time() ) >= $this->closes_at();
+	}
+
+	/**
+	 * Closes or reopens the event regardless of the closing time.
+	 *
+	 * @param bool $closed Whether the event is closed.
+	 *
+	 * @return void
+	 */
+	public function set_closed( bool $closed ): void {
+		update_post_meta( $this->post->ID, self::META_CLOSED, $closed ? '1' : '0' );
+	}
+
+	/**
+	 * Changes the closing time, a new one replaces a manual state.
+	 *
+	 * @param int $timestamp Unix timestamp, 0 for none.
+	 *
+	 * @return void
+	 */
+	public function set_closes_at( int $timestamp ): void {
+		if ( $timestamp !== $this->closes_at() ) {
+			delete_post_meta( $this->post->ID, self::META_CLOSED );
+		}
+		update_post_meta( $this->post->ID, self::META_CLOSES_AT, $timestamp );
 	}
 
 	/**
