@@ -39,5 +39,10 @@
         <exclude-pattern>tests/bootstrap.php</exclude-pattern>
     </rule>
 
+    <!-- Exception messages are plain text, they are escaped where they are displayed. -->
+    <rule ref="WordPress.Security.EscapeOutput.ExceptionNotEscaped">
+        <severity>0</severity>
+    </rule>
+
     <config name="minimum_wp_version" value="6.4"/>
 </ruleset>

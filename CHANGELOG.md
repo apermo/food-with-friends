@@ -11,3 +11,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial project setup
 - Food event post type with date, number of people, closing time and comments
+- Storage for items, requests and pledges

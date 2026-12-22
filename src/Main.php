@@ -70,5 +70,6 @@ class Main {
 	public static function boot(): void {
 		EventPostType::init();
 		EventEditor::init();
+		ItemRepository::init();
 	}
 }
