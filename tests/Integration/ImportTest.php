@@ -75,6 +75,23 @@ class ImportTest extends RestTestCase {
 	}
 
 	/**
+	 * Verifies nothing is left behind if an item cannot be saved.
+	 *
+	 * @return void
+	 */
+	public function test_failed_import_is_rolled_back(): void {
+		add_filter(
+			'wp_insert_post_empty_content',
+			static fn ( bool $is_empty, array $post ): bool => $is_empty || $post['post_title'] === 'Onions red',
+			10,
+			2,
+		);
+
+		$this->assertSame( 500, $this->send( $this->organizer, 'POST', $this->path(), [ 'json' => self::JSON ] )->get_status() );
+		$this->assertSame( [], $this->names() );
+	}
+
+	/**
 	 * Verifies only the organizer can import.
 	 *
 	 * @return void

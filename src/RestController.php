@@ -175,11 +175,7 @@ final class RestController {
 
 		$item_id = $this->items->create( $event_id, $data, $user_id );
 		if ( $item_id === 0 ) {
-			return new WP_Error(
-				'food_friends_not_saved',
-				__( 'The item could not be saved.', 'food-with-friends' ),
-				[ 'status' => 500 ],
-			);
+			return $this->not_saved();
 		}
 
 		if ( $request['want'] === true ) {
@@ -244,10 +240,19 @@ final class RestController {
 		$event_id               = $this->url_id( $request, 'event_id' );
 		[ $items, $duplicates ] = $this->read_import( $request );
 
+		$created = [];
 		foreach ( $items as $index => $item ) {
-			if ( ! $duplicates[ $index ] || $request['include_duplicates'] === true ) {
-				$this->items->create( $event_id, $item, get_current_user_id() );
+			if ( $duplicates[ $index ] && $request['include_duplicates'] !== true ) {
+				continue;
 			}
+
+			$item_id = $this->items->create( $event_id, $item, get_current_user_id() );
+			if ( $item_id === 0 ) {
+				\array_map( [ $this->items, 'delete' ], $created );
+
+				return $this->not_saved();
+			}
+			$created[] = $item_id;
 		}
 
 		return $this->state( $event_id, 201 );
@@ -468,6 +473,19 @@ final class RestController {
 			'food_friends_not_found',
 			__( 'This event or item does not exist anymore.', 'food-with-friends' ),
 			[ 'status' => 404 ],
+		);
+	}
+
+	/**
+	 * Builds the error for items the database did not accept.
+	 *
+	 * @return WP_Error
+	 */
+	private function not_saved(): WP_Error {
+		return new WP_Error(
+			'food_friends_not_saved',
+			__( 'The item could not be saved.', 'food-with-friends' ),
+			[ 'status' => 500 ],
 		);
 	}
 }

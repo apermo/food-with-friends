@@ -9,7 +9,8 @@ namespace Apermo\FoodWithFriends;
  */
 final class ItemImport {
 
-	private const MAX_ITEMS = 200;
+	private const MAX_ITEMS  = 200;
+	private const MAX_LENGTH = 50_000;
 
 	/**
 	 * Reads all items, or none if one of them is not usable.
@@ -21,12 +22,7 @@ final class ItemImport {
 	 * @throws InvalidInput If the text contains no usable list.
 	 */
 	public static function parse( string $text ): array {
-		$decoded = self::decode( $text );
-		$entries = \array_is_list( $decoded ) ? $decoded : ( $decoded['items'] ?? null );
-
-		if ( ! \is_array( $entries ) || $entries === [] ) {
-			throw new InvalidInput( __( 'The JSON contains no items.', 'food-with-friends' ) );
-		}
+		$entries = self::find_entries( $text );
 
 		if ( \count( $entries ) > self::MAX_ITEMS ) {
 			throw new InvalidInput(
@@ -36,7 +32,7 @@ final class ItemImport {
 		}
 
 		$items = [];
-		foreach ( \array_values( $entries ) as $index => $entry ) {
+		foreach ( $entries as $index => $entry ) {
 			$items[] = self::parse_entry( $entry, $index + 1 );
 		}
 
@@ -98,39 +94,84 @@ JSON;
 				),
 				__( 'Answer only with JSON in exactly this format:', 'food-with-friends' ),
 				$format,
-				__( 'Rules: "name" is required. "category", "amount" and "unit" are optional. "amount" is the total for everyone, as a number greater than zero. Use g, kg, ml or l as unit and leave it out for pieces. List every item only once.', 'food-with-friends' ),
+				__( 'Rules: "name" is required. "category", "amount" and "unit" are optional. "amount" is the total for everyone, as a plain number greater than zero, not as a text. Use g, kg, ml or l as unit and leave it out for pieces. List every item only once.', 'food-with-friends' ),
 			],
 		);
 	}
 
 	/**
-	 * Finds and decodes the JSON in a text.
+	 * Finds the first item list in a text and ignores everything around it.
 	 *
 	 * @param string $text Pasted answer.
 	 *
-	 * @return array<mixed>
+	 * @return array<int, mixed>
 	 *
-	 * @throws InvalidInput If there is no valid JSON.
+	 * @throws InvalidInput If there is no list with at least one entry.
 	 */
-	private static function decode( string $text ): array {
-		$candidates = [ \trim( $text ) ];
-		if ( \preg_match( '/```\w*\s*(.*?)```/s', $text, $matches ) === 1 ) {
-			$candidates[] = $matches[1];
-		}
-		if ( \preg_match( '/\{.*\}|\[.*\]/s', $text, $matches ) === 1 ) {
-			$candidates[] = $matches[0];
+	private static function find_entries( string $text ): array {
+		$length = \strlen( $text );
+		if ( $length > self::MAX_LENGTH ) {
+			throw new InvalidInput( __( 'The text is too long.', 'food-with-friends' ) );
 		}
 
-		foreach ( $candidates as $candidate ) {
-			$decoded = \json_decode( $candidate, true );
+		$message = __( 'No valid JSON found. Please copy the complete answer or ask the AI to check its JSON.', 'food-with-friends' );
+		$offset  = \strcspn( $text, '{[' );
+
+		while ( $offset < $length ) {
+			$decoded = \json_decode( self::balanced_part( $text, $offset ), true );
+
 			if ( \is_array( $decoded ) ) {
-				return $decoded;
+				$entries = $decoded['items'] ?? $decoded;
+
+				// Brackets in the surrounding text, such as "[1]", are lists as well.
+				if (
+					\is_array( $entries )
+					&& isset( $entries[0] )
+					&& (
+						isset( $decoded['items'] )
+						|| \is_array( $entries[0] )
+					)
+				) {
+					return \array_values( $entries );
+				}
+				if ( isset( $decoded['items'] ) ) {
+					$message = __( 'The JSON contains no items.', 'food-with-friends' );
+				}
+			}
+
+			$offset++;
+			$offset += \strcspn( $text, '{[', $offset );
+		}
+
+		throw new InvalidInput( $message );
+	}
+
+	/**
+	 * Returns the part of a text from an opening bracket to the matching closing one.
+	 *
+	 * @param string $text   Text.
+	 * @param int    $offset Position of the opening bracket.
+	 *
+	 * @return string Empty if the bracket is never closed.
+	 */
+	private static function balanced_part( string $text, int $offset ): string {
+		$depth = 0;
+
+		// Matches complete strings first, so brackets within them are not counted.
+		\preg_match_all( '/"(?:[^"\\\\]|\\\\.)*+"|[{}\[\]]/s', $text, $matches, \PREG_OFFSET_CAPTURE, $offset );
+		foreach ( $matches[0] as [ $token, $position ] ) {
+			if ( $token === '{' || $token === '[' ) {
+				$depth++;
+			} elseif ( $token === '}' || $token === ']' ) {
+				$depth--;
+			}
+
+			if ( $depth === 0 ) {
+				return \substr( $text, $offset, $position + 1 - $offset );
 			}
 		}
 
-		throw new InvalidInput(
-			__( 'No valid JSON found. Please copy the complete answer of the AI.', 'food-with-friends' ),
-		);
+		return '';
 	}
 
 	/**
@@ -147,6 +188,12 @@ JSON;
 		try {
 			if ( ! \is_array( $entry ) ) {
 				throw new InvalidInput( __( 'The name is missing.', 'food-with-friends' ) );
+			}
+
+			// "1.000" is one or one thousand, depending on the language the AI answered in.
+			$amount = $entry['amount'] ?? null;
+			if ( \is_string( $amount ) && \preg_match( '/^[1-9]\d{0,2}([.,]\d{3})+$/', \trim( $amount ) ) === 1 ) {
+				throw new InvalidInput( __( 'Please write the amount without thousands separators.', 'food-with-friends' ) );
 			}
 
 			return ItemData::from_input( $entry );

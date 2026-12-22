@@ -29,7 +29,9 @@ class ItemImportTest extends TestCase {
 		yield 'no JSON' => [ 'Here is your list: cheese, onions', 'JSON' ];
 		yield 'cut off' => [ '{"items":[{"name":"Cheese"},{"na', 'JSON' ];
 		yield 'no items' => [ '{"items":[]}', 'no items' ];
-		yield 'wrong structure' => [ '{"list":[{"name":"Cheese"}]}', 'no items' ];
+		yield 'trailing comma' => [ '{"items":[{"name":"Cheese"},]}', 'No valid JSON' ];
+		yield 'cut off list' => [ '[{"name":"Cheese"},{"na', 'No valid JSON' ];
+		yield 'thousands separator' => [ '[{"name":"Cheese","amount":"1.000"}]', 'Entry 1 (Cheese):' ];
 		yield 'items is a text' => [ '{"items":"Cheese"}', 'no items' ];
 		yield 'entry without name' => [ '{"items":[{"name":"Cheese"},{"amount":2}]}', 'Entry 2:' ];
 		yield 'entry with bad amount' => [ '{"items":[{"name":"Cheese","amount":"some"}]}', 'Entry 1 (Cheese):' ];
@@ -81,6 +83,19 @@ class ItemImportTest extends TestCase {
 		$this->assertEquals( $this->expected(), ItemImport::parse( "```json\n" . self::JSON . "\n```" ) );
 		$this->assertEquals( $this->expected(), ItemImport::parse( "Sure!\n\n```\n" . self::JSON . "\n```\nEnjoy [the] {meal}!" ) );
 		$this->assertEquals( $this->expected(), ItemImport::parse( "\u{FEFF}" . self::JSON ) );
+		$this->assertEquals( $this->expected(), ItemImport::parse( "List [for 4] {people}:\n" . self::JSON . "\nReplace {x} as needed [1]." ) );
+	}
+
+	/**
+	 * Verifies brackets and quotes within a name do not end the JSON.
+	 *
+	 * @return void
+	 */
+	public function test_brackets_in_names_are_read(): void {
+		$this->assertEquals(
+			[ new ItemData( 'Cheese }] "old" \\', '', null, '' ) ],
+			ItemImport::parse( 'List: [{"name":"Cheese }] \"old\" \\\\"}]' ),
+		);
 	}
 
 	/**
