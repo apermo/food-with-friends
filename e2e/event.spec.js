@@ -36,6 +36,7 @@ test.describe('Planning a raclette', () => {
         await organizer.goto(url);
         await expect(organizer.locator('.food-friends-facts')).toContainText('4 people');
         await expect(organizer.getByText('Nothing planned yet.')).toBeVisible();
+        await expect(shoppingList(organizer)).toHaveCount(0);
 
         await organizer.getByText('Import a list from an AI').click();
         await expect(organizer.getByLabel('1. Give this prompt')).toHaveValue(/"Raclette" for 4 people/);

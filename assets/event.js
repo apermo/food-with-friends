@@ -201,7 +201,7 @@
 			closingSection( event ),
 			listSection( event, items ),
 			event.can_participate && addSection( event, items ),
-			event.is_organizer && shoppingSection( event, items ),
+			event.is_organizer && items.length > 0 && shoppingSection( event, items ),
 			event.is_organizer && importSection( event ),
 		].filter( Boolean );
 	}
