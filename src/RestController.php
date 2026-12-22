@@ -51,6 +51,8 @@ final class RestController {
 		$this->route( self::EVENT_ROUTE . '/items', WP_REST_Server::READABLE, $this->list_items( ... ), $this->can_view( ... ) );
 		$this->route( self::EVENT_ROUTE . '/items', WP_REST_Server::CREATABLE, $this->create_item( ... ), $this->can_participate( ... ) );
 		$this->route( self::EVENT_ROUTE . '/closed', 'PUT', $this->set_closed( ... ), $this->can_organize( ... ) );
+		$this->route( self::EVENT_ROUTE . '/import', 'POST', $this->import( ... ), $this->can_organize( ... ) );
+		$this->route( self::EVENT_ROUTE . '/import/preview', 'POST', $this->preview_import( ... ), $this->can_organize( ... ) );
 		$this->route( self::ITEM_ROUTE, 'PUT', $this->update_item( ... ), $this->can_edit_item( ... ) );
 		$this->route( self::ITEM_ROUTE, 'DELETE', $this->delete_item( ... ), $this->can_edit_item( ... ) );
 		$this->route( self::ITEM_ROUTE . '/want', 'PUT', $this->set_want( ... ), $this->can_respond( ... ) );
@@ -199,6 +201,54 @@ final class RestController {
 	}
 
 	/**
+	 * Returns what an import would add, without saving anything.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return WP_REST_Response
+	 *
+	 * @throws InvalidInput If the list is not usable.
+	 */
+	public function preview_import( WP_REST_Request $request ): WP_REST_Response {
+		[ $items, $duplicates ] = $this->read_import( $request );
+
+		return new WP_REST_Response(
+			[
+				'items' => \array_map(
+					static fn ( ItemData $item, bool $duplicate ): array => [
+						...\get_object_vars( $item ),
+						'duplicate' => $duplicate,
+					],
+					$items,
+					$duplicates,
+				),
+			],
+		);
+	}
+
+	/**
+	 * Adds the items of a list, skips existing ones unless requested otherwise.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 *
+	 * @throws InvalidInput If the list is not usable.
+	 */
+	public function import( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$event_id               = (int) $request['event_id'];
+		[ $items, $duplicates ] = $this->read_import( $request );
+
+		foreach ( $items as $index => $item ) {
+			if ( ! $duplicates[ $index ] || $request['include_duplicates'] === true ) {
+				$this->items->create( $event_id, $item, get_current_user_id() );
+			}
+		}
+
+		return $this->state( $event_id, 201 );
+	}
+
+	/**
 	 * Replaces the fields of an item.
 	 *
 	 * @param WP_REST_Request $request Request.
@@ -281,6 +331,26 @@ final class RestController {
 		$this->items->remove_bring( (int) $request['item_id'], get_current_user_id() );
 
 		return $this->state_of_item( $request );
+	}
+
+	/**
+	 * Reads the submitted list and compares it with the items of the event.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return array{array<int, ItemData>, array<int, bool>} Items and whether each one is a duplicate.
+	 *
+	 * @throws InvalidInput If the list is not usable.
+	 */
+	private function read_import( WP_REST_Request $request ): array {
+		$json     = $request['json'];
+		$items    = ItemImport::parse( \is_string( $json ) ? $json : '' );
+		$existing = \array_map(
+			static fn ( Item $item ): string => $item->data->name,
+			$this->items->all( (int) $request['event_id'] ),
+		);
+
+		return [ $items, ItemImport::find_duplicates( $items, $existing ) ];
 	}
 
 	/**

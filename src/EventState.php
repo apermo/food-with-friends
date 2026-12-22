@@ -28,11 +28,14 @@ final class EventState {
 		// Loads all users with one query instead of one per response.
 		cache_users( \array_unique( $user_ids ) );
 
+		$is_organizer = Access::is_organizer( $event, $user_id );
+
 		return [
 			'event' => [
 				'closed'          => $event->is_closed(),
 				'can_participate' => Access::can_participate( $event, $user_id ),
-				'is_organizer'    => Access::is_organizer( $event, $user_id ),
+				'is_organizer'    => $is_organizer,
+				...( $is_organizer ? [ 'import_prompt' => ItemImport::prompt( $event ) ] : [] ),
 			],
 			'items' => \array_map( static fn ( Item $item ): array => self::item( $event, $item, $user_id ), $items ),
 		];
