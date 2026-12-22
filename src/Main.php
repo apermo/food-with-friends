@@ -72,6 +72,7 @@ class Main {
 	public static function boot(): void {
 		Access::init();
 		EventComments::init();
+		EventPage::init();
 		EventPostType::init();
 		EventEditor::init();
 		ItemRepository::init();

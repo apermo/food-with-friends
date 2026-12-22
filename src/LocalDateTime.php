@@ -46,4 +46,19 @@ final class LocalDateTime {
 
 		return ( new DateTimeImmutable( '@' . $timestamp ) )->setTimezone( wp_timezone() )->format( self::FORMAT );
 	}
+
+	/**
+	 * Formats a timestamp for reading, in the date and time format of the site.
+	 *
+	 * @param int $timestamp Unix timestamp, 0 for not set.
+	 *
+	 * @return string
+	 */
+	public static function display( int $timestamp ): string {
+		if ( $timestamp === 0 ) {
+			return '';
+		}
+
+		return (string) wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $timestamp );
+	}
 }

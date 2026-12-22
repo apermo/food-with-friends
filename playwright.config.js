@@ -6,6 +6,7 @@ module.exports = defineConfig({
     retries: process.env.CI ? 1 : 0,
     use: {
         baseURL: process.env.WP_BASE_URL || 'https://food-with-friends.ddev.site',
+        actionTimeout: 5000,
         ignoreHTTPSErrors: true,
         screenshot: 'only-on-failure',
         trace: 'retain-on-failure',

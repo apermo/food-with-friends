@@ -1,0 +1,547 @@
+/**
+ * Renders the planner on the event page.
+ *
+ * The server returns the complete state after every change, so the page is always rendered as a whole. All texts are
+ * inserted as text nodes, never as HTML.
+ */
+( function () {
+	'use strict';
+
+	const { __, _n, sprintf } = wp.i18n;
+	const { root, nonce, eventId, loginUrl, state: initialState } = window.foodFriendsEvent;
+	const app = document.getElementById( 'food-friends' );
+
+	if ( ! app ) {
+		return;
+	}
+
+	let state = initialState;
+	let preview = null;
+	let busy = false;
+
+	const numberFormat = new Intl.NumberFormat( document.documentElement.lang || undefined, { maximumFractionDigits: 3 } );
+
+	/**
+	 * Creates an element. Properties starting with "on" are event listeners, everything else is an attribute.
+	 */
+	function h( tag, props, ...children ) {
+		const element = document.createElement( tag );
+		Object.entries( props || {} ).forEach( ( [ name, value ] ) => {
+			if ( name.startsWith( 'on' ) ) {
+				element.addEventListener( name.slice( 2 ), value );
+			} else if ( value !== false && value !== null && value !== undefined ) {
+				element.setAttribute( name, value === true ? '' : value );
+			}
+		} );
+		element.append( ...children.flat( Infinity ).filter( ( child ) => child !== null && child !== false ) );
+		return element;
+	}
+
+	function button( label, props ) {
+		return h( 'button', { type: 'button', class: 'food-friends-button wp-element-button', ...props }, label );
+	}
+
+	function hidden( text ) {
+		return h( 'span', { class: 'food-friends-hidden' }, text );
+	}
+
+	function field( label, id, props, text = '' ) {
+		return h(
+			'p',
+			{ class: 'food-friends-field' },
+			h( 'label', { for: id }, label ),
+			h( props.rows ? 'textarea' : 'input', { id, ...props }, text ),
+		);
+	}
+
+	function checkbox( label, id, checked ) {
+		return h( 'p', { class: 'food-friends-check' }, h( 'input', { type: 'checkbox', id, checked } ), h( 'label', { for: id }, label ) );
+	}
+
+	function value( id ) {
+		return document.getElementById( id ).value;
+	}
+
+	function isChecked( id ) {
+		return document.getElementById( id ).checked;
+	}
+
+	function formatAmount( amount, unit ) {
+		const number = numberFormat.format( amount );
+		return unit ? number + '\u00a0' + unit : number;
+	}
+
+	function withAmount( name, amount, unit ) {
+		return amount === null ? name : formatAmount( amount, unit ) + ' ' + name;
+	}
+
+	/**
+	 * Groups items by category in alphabetical order, items without a category come last.
+	 */
+	function byCategory( items ) {
+		const groups = new Map();
+		items.forEach( ( item ) => {
+			const key = item.category.toLowerCase();
+			if ( ! groups.has( key ) ) {
+				groups.set( key, { title: item.category || __( 'Other', 'food-with-friends' ), items: [] } );
+			}
+			groups.get( key ).items.push( item );
+		} );
+		return [ ...groups.entries() ]
+			.sort( ( [ a ], [ b ] ) => ( a === '' ) - ( b === '' ) || a.localeCompare( b ) )
+			.map( ( [ , group ] ) => group );
+	}
+
+	const status = h( 'p', { class: 'food-friends-status', role: 'status' } );
+	const alert = h( 'p', { class: 'food-friends-alert', role: 'alert' } );
+	const content = h( 'div' );
+	app.replaceChildren( content, h( 'div', { class: 'food-friends-messages' }, status, alert ) );
+
+	async function request( method, path, body ) {
+		const options = { credentials: 'same-origin', headers: { 'X-WP-Nonce': nonce } };
+		if ( method !== 'GET' ) {
+			// Some hosts block PUT and DELETE, WordPress reads the real method from the header.
+			options.method = 'POST';
+			options.headers[ 'X-HTTP-Method-Override' ] = method;
+			options.headers[ 'Content-Type' ] = 'application/json';
+			options.body = JSON.stringify( body || {} );
+		}
+
+		const response = await fetch( root + path, options );
+		const data = await response.json();
+		if ( ! response.ok ) {
+			const error = new Error( data.message );
+			error.code = data.code;
+			error.status = response.status;
+			throw error;
+		}
+		return data;
+	}
+
+	function errorMessage( error ) {
+		if ( error.code === 'rest_cookie_invalid_nonce' || error.status === 401 ) {
+			return __( 'Your session has expired. Please reload the page.', 'food-with-friends' );
+		}
+		return error.status ? error.message : __( 'No connection. Please try again.', 'food-with-friends' );
+	}
+
+	/**
+	 * Runs a task while the planner is locked against further input, shows its result and restores the focus.
+	 *
+	 * @param {Function} task    Asynchronous task.
+	 * @param {Object}   options Message on success, ID of the element to focus, and ID of the container to reset.
+	 */
+	async function run( task, { message = '', focus = '', reset = '' } = {} ) {
+		if ( busy ) {
+			return;
+		}
+		busy = true;
+		app.setAttribute( 'aria-busy', 'true' );
+		status.textContent = '';
+		alert.textContent = '';
+		focus = focus || document.activeElement.id;
+
+		try {
+			await task();
+			render( reset );
+			status.textContent = message;
+		} catch ( error ) {
+			alert.textContent = errorMessage( error );
+			// The page is outdated, e.g. because the event was closed or the item was deleted.
+			if ( error.status === 403 || error.status === 404 ) {
+				try {
+					state = await request( 'GET', `/events/${ eventId }/items` );
+					render();
+				} catch {
+					// The original error is already shown.
+				}
+			}
+		} finally {
+			busy = false;
+			app.removeAttribute( 'aria-busy' );
+			( document.getElementById( focus ) || document.getElementById( 'food-friends-title' ) ).focus();
+		}
+	}
+
+	function change( method, path, body, options ) {
+		return run( async () => {
+			state = await request( method, path, body );
+		}, options );
+	}
+
+	/**
+	 * Renders everything and keeps unsaved input and opened sections, except in the container to reset.
+	 */
+	function render( reset = '' ) {
+		const kept = [ ...content.querySelectorAll( 'input[id], textarea[id], details[id]' ) ].filter(
+			( element ) => ! ( reset && element.closest( '#' + reset ) ),
+		);
+
+		content.replaceChildren( ...sections() );
+
+		kept.forEach( ( old ) => {
+			const element = document.getElementById( old.id );
+			if ( ! element ) {
+				return;
+			}
+			if ( old.tagName === 'DETAILS' ) {
+				element.open = old.open;
+			} else if ( old.type === 'checkbox' && old.checked !== old.defaultChecked ) {
+				element.checked = old.checked;
+			} else if ( old.type !== 'checkbox' && old.value !== old.defaultValue ) {
+				element.value = old.value;
+			}
+		} );
+	}
+
+	function sections() {
+		const { event, items } = state;
+
+		return [
+			closingSection( event ),
+			listSection( event, items ),
+			event.can_participate && addSection( event, items ),
+			event.is_organizer && shoppingSection( event, items ),
+			event.is_organizer && importSection( event ),
+		].filter( Boolean );
+	}
+
+	function closingSection( event ) {
+		let text = __( 'Requests and pledges are closed.', 'food-with-friends' );
+		if ( ! event.closed ) {
+			text = event.closes_at
+				/* translators: %s: date and time */
+				? sprintf( __( 'Requests and pledges are open until %s.', 'food-with-friends' ), event.closes_at )
+				: __( 'Requests and pledges are open.', 'food-with-friends' );
+		}
+
+		const label = event.closed ? __( 'Reopen', 'food-with-friends' ) : __( 'Close now', 'food-with-friends' );
+		const message = event.closed ? __( 'Requests and pledges are open again.', 'food-with-friends' ) : __( 'Requests and pledges are closed.', 'food-with-friends' );
+
+		return h(
+			'div',
+			{ class: 'food-friends-closing' },
+			h( 'p', {}, h( 'strong', {}, text ) ),
+			event.is_organizer && button( label, {
+				id: 'food-friends-close',
+				onclick: () => change( 'PUT', `/events/${ eventId }/closed`, { closed: ! event.closed }, { message } ),
+			} ),
+			! event.can_participate && ! event.closed && h( 'p', {}, h( 'a', { href: loginUrl }, __( 'Log in to take part', 'food-with-friends' ) ) ),
+		);
+	}
+
+	function listSection( event, items ) {
+		return h(
+			'section',
+			{ 'aria-labelledby': 'food-friends-title' },
+			h( 'h2', { id: 'food-friends-title', tabindex: '-1' }, __( 'What we eat', 'food-with-friends' ) ),
+			items.length === 0 && h( 'p', {}, __( 'Nothing planned yet.', 'food-with-friends' ) ),
+			byCategory( items ).map( ( group ) => [
+				h( 'h3', {}, group.title ),
+				h( 'ul', { class: 'food-friends-items' }, group.items.map( ( item ) => itemView( event, item ) ) ),
+			] ),
+		);
+	}
+
+	function itemView( event, item ) {
+		const id = `food-friends-item-${ item.id }`;
+
+		return h(
+			'li',
+			{ id },
+			h( 'p', { class: 'food-friends-name' }, h( 'strong', {}, item.name ), ' ', h( 'span', { class: 'food-friends-need' }, needText( item ) ) ),
+			item.wants.length > 0 && h(
+				'p',
+				{},
+				/* translators: %s: names */
+				sprintf( __( 'Wanted by: %s', 'food-with-friends' ), item.wants.map( ( user ) => user.name ).join( ', ' ) ),
+			),
+			/* translators: %s: names with amounts */
+			item.brings.length > 0 && h( 'p', {}, sprintf( __( 'Brought by: %s', 'food-with-friends' ), bringers( item ) ) ),
+			event.can_participate && responseControls( item, id ),
+			item.can_edit && editForm( item, id ),
+		);
+	}
+
+	function bringers( item ) {
+		return item.brings
+			.map( ( user ) => ( user.amount === null ? user.name : `${ user.name } (${ formatAmount( user.amount, item.unit ) })` ) )
+			.join( ', ' );
+	}
+
+	function needText( item ) {
+		if ( item.covered ) {
+			return __( 'Covered', 'food-with-friends' );
+		}
+		if ( item.amount === null ) {
+			return __( 'Nobody brings it yet', 'food-with-friends' );
+		}
+		/* translators: 1: missing amount, 2: needed amount */
+		return sprintf( __( '%1$s of %2$s missing', 'food-with-friends' ), formatAmount( item.missing, item.unit ), formatAmount( item.amount, item.unit ) );
+	}
+
+	function responseControls( item, id ) {
+		const mine = item.brings.find( ( user ) => user.id === state.event.user_id );
+		const amountId = `${ id }-amount`;
+		const amountLabel = item.unit
+			/* translators: %s: unit */
+			? sprintf( __( 'Amount in %s (optional)', 'food-with-friends' ), item.unit )
+			: __( 'Amount (optional)', 'food-with-friends' );
+		const context = hidden( ': ' + item.name );
+
+		return h(
+			'div',
+			{ class: 'food-friends-controls' },
+			h(
+				'button',
+				{
+					type: 'button',
+					class: 'food-friends-toggle',
+					id: `${ id }-want`,
+					'aria-pressed': String( item.i_want ),
+					onclick: () => change( item.i_want ? 'DELETE' : 'PUT', `/items/${ item.id }/want`, {}, {
+						message: item.i_want ? __( 'Request removed.', 'food-with-friends' ) : __( 'Request saved.', 'food-with-friends' ),
+					} ),
+				},
+				__( 'I want this', 'food-with-friends' ),
+				context.cloneNode( true ),
+			),
+			h(
+				'form',
+				{
+					id: `${ id }-bring`,
+					onsubmit: ( submitEvent ) => {
+						submitEvent.preventDefault();
+						change( 'PUT', `/items/${ item.id }/bring`, { amount: value( amountId ) }, {
+							message: __( 'Pledge saved.', 'food-with-friends' ),
+							focus: `${ id }-bring-button`,
+							reset: `${ id }-bring`,
+						} );
+					},
+				},
+				h( 'label', { for: amountId }, amountLabel, context.cloneNode( true ) ),
+				h( 'input', { type: 'text', inputmode: 'decimal', size: '6', id: amountId, value: mine && mine.amount !== null ? String( mine.amount ) : '' } ),
+				h(
+					'button',
+					{ type: 'submit', class: 'food-friends-button wp-element-button', id: `${ id }-bring-button` },
+					item.i_bring ? __( 'Update', 'food-with-friends' ) : __( 'I bring it', 'food-with-friends' ),
+					context.cloneNode( true ),
+				),
+				item.i_bring && h(
+					'button',
+					{
+						type: 'button',
+						class: 'food-friends-toggle',
+						onclick: () => change( 'DELETE', `/items/${ item.id }/bring`, {}, {
+							message: __( 'Pledge removed.', 'food-with-friends' ),
+							focus: `${ id }-bring-button`,
+							reset: `${ id }-bring`,
+						} ),
+					},
+					__( 'I do not bring it', 'food-with-friends' ),
+					context.cloneNode( true ),
+				),
+			),
+		);
+	}
+
+	function itemFields( prefix, item ) {
+		return h(
+			'div',
+			{ class: 'food-friends-fields' },
+			field( __( 'What?', 'food-with-friends' ), `${ prefix }-name`, { type: 'text', required: true, maxlength: '100', autocomplete: 'off', value: item.name } ),
+			field( __( 'Category (optional)', 'food-with-friends' ), `${ prefix }-category`, {
+				type: 'text',
+				maxlength: '100',
+				list: 'food-friends-categories',
+				value: item.category,
+			} ),
+			field( __( 'Needed amount (optional)', 'food-with-friends' ), `${ prefix }-needed`, {
+				type: 'text',
+				inputmode: 'decimal',
+				value: item.amount === null ? '' : String( item.amount ),
+			} ),
+			field( __( 'Unit (optional)', 'food-with-friends' ), `${ prefix }-unit`, { type: 'text', maxlength: '100', value: item.unit } ),
+		);
+	}
+
+	function itemInput( prefix ) {
+		return {
+			name: value( `${ prefix }-name` ),
+			category: value( `${ prefix }-category` ),
+			amount: value( `${ prefix }-needed` ),
+			unit: value( `${ prefix }-unit` ),
+		};
+	}
+
+	function editForm( item, id ) {
+		return h(
+			'details',
+			{ id: `${ id }-edit` },
+			h( 'summary', { id: `${ id }-summary` }, __( 'Edit', 'food-with-friends' ), hidden( ': ' + item.name ) ),
+			h(
+				'form',
+				{
+					onsubmit: ( submitEvent ) => {
+						submitEvent.preventDefault();
+						change( 'PUT', `/items/${ item.id }`, itemInput( id ), {
+							message: __( 'Item saved.', 'food-with-friends' ),
+							focus: `${ id }-summary`,
+							reset: `${ id }-edit`,
+						} );
+					},
+				},
+				itemFields( id, item ),
+				h( 'button', { type: 'submit', class: 'food-friends-button wp-element-button' }, __( 'Save', 'food-with-friends' ) ),
+				' ',
+				button( __( 'Delete', 'food-with-friends' ), {
+					onclick: () => {
+						/* translators: %s: item name */
+						if ( window.confirm( sprintf( __( 'Delete "%s" from the list?', 'food-with-friends' ), item.name ) ) ) {
+							change( 'DELETE', `/items/${ item.id }`, {}, {
+								message: __( 'Item deleted.', 'food-with-friends' ),
+								focus: 'food-friends-title',
+							} );
+						}
+					},
+				} ),
+			),
+		);
+	}
+
+	function addSection( event, items ) {
+		const prefix = 'food-friends-add';
+		const categories = [ ...new Set( items.map( ( item ) => item.category ).filter( Boolean ) ) ].sort();
+
+		return h(
+			'section',
+			{ 'aria-labelledby': `${ prefix }-title` },
+			h( 'h2', { id: `${ prefix }-title` }, __( 'Something missing?', 'food-with-friends' ) ),
+			h( 'datalist', { id: 'food-friends-categories' }, categories.map( ( category ) => h( 'option', { value: category } ) ) ),
+			h(
+				'form',
+				{
+					id: prefix,
+					onsubmit: ( submitEvent ) => {
+						submitEvent.preventDefault();
+						const input = itemInput( prefix );
+						const body = { ...input, want: isChecked( `${ prefix }-want` ), bring: isChecked( `${ prefix }-bring` ) };
+						change( 'POST', `/events/${ eventId }/items`, body, {
+							/* translators: %s: item name */
+							message: sprintf( __( '"%s" is on the list.', 'food-with-friends' ), input.name ),
+							focus: `${ prefix }-name`,
+							reset: prefix,
+						} );
+					},
+				},
+				itemFields( prefix, { name: '', category: '', amount: null, unit: '' } ),
+				checkbox( __( 'I want this', 'food-with-friends' ), `${ prefix }-want`, ! event.is_organizer ),
+				checkbox( __( 'I bring this', 'food-with-friends' ), `${ prefix }-bring`, false ),
+				h( 'button', { type: 'submit', class: 'food-friends-button wp-element-button' }, __( 'Add to the list', 'food-with-friends' ) ),
+			),
+		);
+	}
+
+	function shoppingSection( event, items ) {
+		const groups = byCategory( items.filter( ( item ) => ! item.covered ) );
+		const pledged = items.filter( ( item ) => item.brings.length > 0 );
+		const line = ( item ) => withAmount( item.name, item.missing, item.unit );
+		const text = groups.map( ( group ) => [ group.title, ...group.items.map( ( item ) => '- ' + line( item ) ) ].join( '\n' ) ).join( '\n\n' );
+
+		return h(
+			'section',
+			{ 'aria-labelledby': 'food-friends-shopping-title', class: 'food-friends-shopping' },
+			h( 'h2', { id: 'food-friends-shopping-title' }, __( 'Shopping list', 'food-with-friends' ) ),
+			! event.closed && h( 'p', {}, h( 'strong', {}, __( 'Not final yet: requests and pledges are still open.', 'food-with-friends' ) ) ),
+			groups.length === 0 && h( 'p', {}, __( 'Nothing left to buy.', 'food-with-friends' ) ),
+			groups.map( ( group ) => [
+				h( 'h3', {}, group.title ),
+				h( 'ul', {}, group.items.map( ( item ) => h( 'li', {}, line( item ) ) ) ),
+			] ),
+			groups.length > 0 && button( __( 'Copy as text', 'food-with-friends' ), { id: 'food-friends-copy-list', onclick: () => copy( text ) } ),
+			pledged.length > 0 && [
+				h( 'h3', {}, __( 'Guests bring', 'food-with-friends' ) ),
+				h( 'ul', {}, pledged.map( ( item ) => h( 'li', {}, `${ item.name }: ${ bringers( item ) }` ) ) ),
+			],
+		);
+	}
+
+	async function copy( text ) {
+		status.textContent = '';
+		alert.textContent = '';
+		try {
+			await navigator.clipboard.writeText( text );
+			status.textContent = __( 'Copied.', 'food-with-friends' );
+		} catch {
+			alert.textContent = __( 'Copying is not possible here. Please select the text and copy it manually.', 'food-with-friends' );
+		}
+	}
+
+	function importSection( event ) {
+		const prefix = 'food-friends-import';
+
+		return h(
+			'details',
+			{ id: prefix },
+			h( 'summary', { id: `${ prefix }-summary` }, __( 'Import a list from an AI', 'food-with-friends' ) ),
+			field( __( '1. Give this prompt to the AI of your choice', 'food-with-friends' ), `${ prefix }-prompt`, { rows: '8', readonly: true }, event.import_prompt ),
+			button( __( 'Copy prompt', 'food-with-friends' ), { id: `${ prefix }-copy`, onclick: () => copy( event.import_prompt ) } ),
+			h(
+				'form',
+				{
+					onsubmit: ( submitEvent ) => {
+						submitEvent.preventDefault();
+						const json = value( `${ prefix }-json` );
+						run( async () => {
+							preview = null;
+							const { items } = await request( 'POST', `/events/${ eventId }/import/preview`, { json } );
+							preview = { json, items };
+						}, { focus: `${ prefix }-preview-title` } );
+					},
+				},
+				field( __( '2. Paste the answer here', 'food-with-friends' ), `${ prefix }-json`, { rows: '8', required: true, spellcheck: 'false' } ),
+				h( 'button', { type: 'submit', class: 'food-friends-button wp-element-button' }, __( 'Check list', 'food-with-friends' ) ),
+			),
+			preview && previewView( prefix ),
+		);
+	}
+
+	function previewView( prefix ) {
+		const { json, items } = preview;
+		const fresh = items.filter( ( item ) => ! item.duplicate ).length;
+
+		return h(
+			'div',
+			{ id: `${ prefix }-preview` },
+			h(
+				'h3',
+				{ id: `${ prefix }-preview-title`, tabindex: '-1' },
+				/* translators: %d: number of items */
+				sprintf( _n( '3. Import %d new item', '3. Import %d new items', fresh, 'food-with-friends' ), fresh ),
+			),
+			h( 'ul', {}, items.map( ( item ) => h(
+				'li',
+				{},
+				withAmount( item.name, item.amount, item.unit ),
+				item.category && ` (${ item.category })`,
+				item.duplicate && h( 'em', {}, ' – ' + __( 'already on the list', 'food-with-friends' ) ),
+			) ) ),
+			fresh < items.length && checkbox( __( 'Import items that are already on the list again', 'food-with-friends' ), `${ prefix }-duplicates`, false ),
+			button( __( 'Import', 'food-with-friends' ), {
+				id: `${ prefix }-button`,
+				onclick: () => {
+					const duplicates = document.getElementById( `${ prefix }-duplicates` );
+					run( async () => {
+						state = await request( 'POST', `/events/${ eventId }/import`, {
+							json,
+							include_duplicates: Boolean( duplicates && duplicates.checked ),
+						} );
+						preview = null;
+					}, { message: __( 'The items are on the list.', 'food-with-friends' ), focus: 'food-friends-title', reset: prefix } );
+				},
+			} ),
+		);
+	}
+
+	render();
+} )();
