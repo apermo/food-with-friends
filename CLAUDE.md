@@ -70,7 +70,7 @@ Both hooks activate automatically on `npm install` via the `prepare` script.
 
 All workflows call reusables from `apermo/reusable-workflows`.
 
-- `ci.yml` — PHPCS + PHPStan + PHPUnit across PHP 8.1, 8.2, 8.3, 8.4
+- `ci.yml` — PHPCS + PHPStan + PHPUnit across PHP 8.2, 8.3, 8.4 (PHPUnit 11 needs 8.2)
 - `integration.yml` — WP integration tests (real WP + MySQL, multisite matrix)
 - `e2e.yml` — Playwright E2E tests (passes `a11y: true` for axe-core checks)
 - `wp-beta.yml` — Nightly WP beta/RC compatibility check
@@ -95,7 +95,7 @@ WP_TESTS_DIR=/tmp/wordpress-tests-lib WP_MULTISITE=1 composer test:integration
 ```
 
 When neither `WP_TESTS_DIR` nor `vendor/wp-phpunit/wp-phpunit` exist, the bootstrap
-skips WP loading — unit tests work unchanged.
+skips WP loading: unit tests work unchanged, integration tests are reported as skipped.
 
 ### E2E test environment
 

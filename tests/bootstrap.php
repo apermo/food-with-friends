@@ -23,6 +23,8 @@ if ( $wp_tests_dir !== false && is_dir( $wp_tests_dir ) ) {
 	tests_add_filter( 'muplugins_loaded', 'food_with_friends_tests_load_project' );
 
 	require_once $wp_tests_dir . '/includes/bootstrap.php';
+} else {
+	class_alias( Apermo\FoodWithFriends\Tests\SkippedTestCase::class, 'WP_UnitTestCase' );
 }
 
 /**
