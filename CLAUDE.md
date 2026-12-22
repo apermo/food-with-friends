@@ -4,19 +4,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-GitHub template repository for bootstrapping WordPress plugins and themes. Ships both plugin and theme scaffolding; a `setup.sh` script lets developers choose their mode and configures the project accordingly.
+WordPress plugin to plan a meal with friends, e.g. a raclette: guests request items and pledge to bring them, the
+organizer closes the event and gets a shopping list. Scope and decisions live in the GitHub issues (milestone `MVP`).
 
 **PHP 8.1+, WordPress 6.4+.** Strict types everywhere (`declare(strict_types=1)`).
 
 ## Architecture
 
-### Dual-mode template (plugin + theme)
+### Layout
 
-Both modes coexist in the repo. The `setup.sh` script (see #10) removes the irrelevant set after the developer picks a mode.
-
-**Plugin mode files:** `plugin.php` (main file), `src/Main.php`, `uninstall.php`, `.github/workflows/plugin-check.yml` (dropped if WP.org publishing is declined), `src/Admin/DeactivationFlow.php` + `src/Admin/views/confirm-deactivate.php` (optional, dropped if declined in setup)
-**Theme mode files:** `style.css`, `functions.php`, `src/Theme.php`, `templates/`, `parts/`, `assets/`, `.github/workflows/lhci.yml`, `.lighthouserc.js`, `.wp-env.json`
-**Shared:** `src/` (PSR-4 root), `tests/`, `e2e/` (incl. `helpers/a11y.js` + `a11y.spec.js`), `composer.json`, CI config, DDEV config
+`plugin.php` (main file), `src/Main.php` (bootstrap), `src/` (PSR-4 root), `uninstall.php`, `tests/`, `e2e/`
+(incl. `helpers/a11y.js`), `.wp-env.json` (WordPress for the E2E workflow), DDEV config for local development.
 
 ### Key conventions
 
@@ -75,10 +73,6 @@ All workflows call reusables from `apermo/reusable-workflows`.
 - `ci.yml` — PHPCS + PHPStan + PHPUnit across PHP 8.1, 8.2, 8.3, 8.4
 - `integration.yml` — WP integration tests (real WP + MySQL, multisite matrix)
 - `e2e.yml` — Playwright E2E tests (passes `a11y: true` for axe-core checks)
-- `lhci.yml` — Lighthouse CI (theme mode only; a11y ≥ 90, performance ≥ 80)
-- `plugin-check.yml` — WordPress Plugin Check via `wordpress/plugin-check-action`
-  (plugin mode + WP.org publishing only; guarded with
-  `if: github.repository != 'apermo/template-wordpress'` so the template repo itself doesn't fail)
 - `wp-beta.yml` — Nightly WP beta/RC compatibility check
 - `release.yml` — CHANGELOG-driven releases
 - `pr-validation.yml` — conventional commit and changelog checks
@@ -129,18 +123,3 @@ git fetch template
 git checkout -b chore/sync-template
 git merge template/main --allow-unrelated-histories
 ```
-
-## Post-setup checklist (for derived projects)
-
-After running `setup.sh` on a new project derived from this template, remind the user to:
-
-- Add the `CODECOV_TOKEN` repository secret (Settings > Secrets > Actions) for code coverage reporting
-
-## Placeholder conventions
-
-The setup script replaces these across all files:
-- `plugin-name` → slug (kebab-case)
-- `Plugin_Name` → PascalCase
-- `PLUGIN_NAME` → UPPER_SNAKE_CASE
-- `plugin_name` → snake_case
-- Placeholder namespace → chosen namespace

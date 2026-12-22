@@ -57,7 +57,7 @@ Create `src/I18n.php`:
 
 declare(strict_types=1);
 
-namespace Plugin_Name;
+namespace Food_With_Friends;
 
 \defined( 'ABSPATH' ) || exit();
 
@@ -82,7 +82,7 @@ final class I18n {
 	 * GlotPress translations API endpoint for this project. The trailing slash
 	 * is significant; the bare `/api/translations/` path returns a 404.
 	 */
-	private const API_URL = 'https://<translate-host>/glotpress/api/translations/plugin-name/';
+	private const API_URL = 'https://<translate-host>/glotpress/api/translations/food-with-friends/';
 
 	/**
 	 * Wires the registration on init.
@@ -103,7 +103,7 @@ final class I18n {
 		if ( \function_exists( 'Required\Traduttore_Registry\add_project' ) ) {
 			add_project(
 				self::PROJECT_TYPE,
-				'plugin-name',
+				'food-with-friends',
 				self::API_URL,
 			);
 		}
@@ -128,7 +128,7 @@ Create `src/I18n.php`:
 
 declare(strict_types=1);
 
-namespace Plugin_Name;
+namespace Food_With_Friends;
 
 /**
  * Registers the theme with the self-hosted Traduttore Registry so installs
@@ -147,7 +147,7 @@ class I18n {
 	 * GlotPress translations API endpoint for this project. The trailing slash
 	 * is significant; the bare `/api/translations/` path returns a 404.
 	 */
-	private const API_URL = 'https://<translate-host>/glotpress/api/translations/plugin-name/';
+	private const API_URL = 'https://<translate-host>/glotpress/api/translations/food-with-friends/';
 
 	/**
 	 * Registers the project with Traduttore Registry when the library is present.
@@ -161,7 +161,7 @@ class I18n {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions, SlevomatCodingStandard.Namespaces.FullyQualifiedGlobalFunctions, SlevomatCodingStandard.Namespaces.ReferenceUsedNamesOnly -- The ruleset also bans `use function` imports, so a guarded FQ call is the only option.
 			\Required\Traduttore_Registry\add_project(
 				self::PROJECT_TYPE,
-				'plugin-name',
+				'food-with-friends',
 				self::API_URL,
 			);
 		}
@@ -193,7 +193,7 @@ A few things make the catalog actually load and stay reproducible:
 - **Generate the catalog.** Add a `make-pot` script to `composer.json` and run it to (re)generate the template:
 
   ```json
-  "make-pot": "wp i18n make-pot . languages/plugin-name.pot --domain=plugin-name --exclude=vendor,tests,e2e,.ddev,node_modules"
+  "make-pot": "wp i18n make-pot . languages/food-with-friends.pot --domain=food-with-friends --exclude=vendor,tests,e2e,.ddev,node_modules"
   ```
 
 - **Gitignore the generated catalog.** The `.pot`/`.po`/`.mo` files are a [generated asset](#generate-the-catalog),
@@ -211,7 +211,7 @@ A few things make the catalog actually load and stay reproducible:
   ```php
   wp_set_script_translations(
       self::EDITOR_SCRIPT_HANDLE,
-      'plugin-name',
+      'food-with-friends',
       \dirname( Main::file() ) . '/languages',
   );
   ```
