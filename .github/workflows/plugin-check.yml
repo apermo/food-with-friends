@@ -1,0 +1,19 @@
+name: Plugin Check
+
+on:
+    pull_request:
+        branches: [main]
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    plugin-check:
+        uses: apermo/reusable-workflows/.github/workflows/reusable-plugin-check.yml@main
+        with:
+            # Development files that .gitattributes keeps out of the package.
+            exclude-directories: '.ddev,.github,.husky,e2e,tests,node_modules,vendor'
+            exclude-files: '.editorconfig,.gitattributes,.gitignore,.lintstagedrc.js,.wp-env.json,CLAUDE.md,phpcs.xml.dist,phpstan.neon.dist,phpunit.xml.dist,wp-tests-config.php.dist'

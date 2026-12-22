@@ -73,6 +73,8 @@ All workflows call reusables from `apermo/reusable-workflows`.
 - `ci.yml` — PHPCS + PHPStan + PHPUnit across PHP 8.2, 8.3, 8.4 (PHPUnit 11 needs 8.2)
 - `integration.yml` — WP integration tests (real WP + MySQL, multisite matrix)
 - `e2e.yml` — Playwright E2E tests (passes `a11y: true` for axe-core checks)
+- `plugin-check.yml` — WordPress Plugin Check against the WordPress.org directory rules. Development files are
+  excluded there, keep the list in sync with `.gitattributes`
 - `wp-beta.yml` — Nightly WP beta/RC compatibility check
 - `release.yml` — CHANGELOG-driven releases
 - `pr-validation.yml` — conventional commit and changelog checks
