@@ -78,6 +78,61 @@ class ItemRepositoryTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Verifies a less-than sign survives sanitizing and storing in every text field.
+	 *
+	 * @return void
+	 */
+	public function test_less_than_sign_is_kept(): void {
+		$input = [
+			'name'     => 'Eggs < 5 min',
+			'category' => 'Cooked < 5 min',
+			'unit'     => '< kg',
+		];
+		$item  = $this->items->find( $this->items->create( $this->event_id, ItemData::from_input( $input ), 1 ) );
+
+		$this->assertSame( 'Eggs < 5 min', $item?->data->name );
+		$this->assertSame( 'Cooked < 5 min', $item?->data->category );
+		$this->assertSame( '< kg', $item?->data->unit );
+	}
+
+	/**
+	 * Verifies the latest pledge counts if simultaneous requests stored two.
+	 *
+	 * @return void
+	 */
+	public function test_latest_duplicate_pledge_counts(): void {
+		$id = $this->create_item();
+		add_post_meta( $id, '_food_friends_bring_5', '100' );
+		add_post_meta( $id, '_food_friends_bring_5', '250' );
+
+		$this->assertSame( [ 5 => 250.0 ], $this->items->find( $id )?->brings );
+	}
+
+	/**
+	 * Verifies items and responses of others stay when a user is deleted from the network.
+	 *
+	 * @group ms-required
+	 *
+	 * @return void
+	 */
+	public function test_items_survive_network_user_deletion(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+
+		$user_id = self::factory()->user->create();
+		$id      = $this->items->create( $this->event_id, new ItemData( 'Cheese', '', 400.0, 'g' ), $user_id );
+		$this->items->set_bring( $id, $user_id, 200.0 );
+		$this->items->set_bring( $id, 1, 100.0 );
+
+		wpmu_delete_user( $user_id );
+		$item = $this->items->find( $id );
+
+		$this->assertSame( [ 1 => 100.0 ], $item?->brings );
+		$this->assertSame( 0, $item?->author_id );
+	}
+
+	/**
 	 * Verifies an update replaces fields but keeps responses.
 	 *
 	 * @return void

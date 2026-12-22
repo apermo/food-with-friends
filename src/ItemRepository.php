@@ -30,6 +30,7 @@ final class ItemRepository {
 		add_action( 'init', [ self::class, 'register' ] );
 		add_action( 'before_delete_post', [ self::class, 'delete_items_of_event' ] );
 		add_action( 'deleted_user', [ self::class, 'delete_responses_of_user' ] );
+		add_action( 'wpmu_delete_user', [ self::class, 'detach_items_of_user' ] );
 		add_action( 'remove_user_from_blog', [ self::class, 'delete_responses_of_user' ] );
 	}
 
@@ -89,6 +90,40 @@ final class ItemRepository {
 	 */
 	private static function to_amount( string $value ): ?float {
 		return $value === '' ? null : (float) $value;
+	}
+
+	/**
+	 * Removes a user as author of their items before the user is deleted from the network.
+	 *
+	 * WordPress deletes all posts of the user in this case and ignores `delete_with_user`.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return void
+	 */
+	public static function detach_items_of_user( int $user_id ): void {
+		foreach ( get_blogs_of_user( $user_id, true ) as $site ) {
+			switch_to_blog( $site->userblog_id );
+
+			$item_ids = get_posts(
+				[
+					'post_type'   => self::POST_TYPE,
+					'author'      => $user_id,
+					'numberposts' => -1,
+					'fields'      => 'ids',
+				],
+			);
+			foreach ( $item_ids as $item_id ) {
+				wp_update_post(
+					[
+						'ID'          => $item_id,
+						'post_author' => 0,
+					],
+				);
+			}
+
+			restore_current_blog();
+		}
 	}
 
 	/**
@@ -265,7 +300,7 @@ final class ItemRepository {
 			if ( \str_starts_with( $key, self::PREFIX_WANT ) ) {
 				$wants[] = (int) \substr( $key, \strlen( self::PREFIX_WANT ) );
 			} elseif ( \str_starts_with( $key, self::PREFIX_BRING ) ) {
-				$brings[ (int) \substr( $key, \strlen( self::PREFIX_BRING ) ) ] = self::to_amount( $values[0] );
+				$brings[ (int) \substr( $key, \strlen( self::PREFIX_BRING ) ) ] = self::to_amount( \end( $values ) );
 			}
 		}
 

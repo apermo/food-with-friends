@@ -94,7 +94,8 @@ final class ItemData {
 			throw new InvalidInput( \sprintf( __( '%s must be a text.', 'food-with-friends' ), $label ) );
 		}
 
-		$text = sanitize_text_field( $value );
+		// WordPress encodes a single "<". Texts are stored as entered and escaped on output.
+		$text = \str_replace( '&lt;', '<', sanitize_text_field( $value ) );
 
 		if ( \mb_strlen( $text ) > self::MAX_LENGTH ) {
 			throw new InvalidInput(
