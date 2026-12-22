@@ -256,6 +256,28 @@ class RestControllerTest extends RestTestCase {
 	}
 
 	/**
+	 * Verifies the unit cannot change while pledges refer to it.
+	 *
+	 * @return void
+	 */
+	public function test_unit_is_locked_by_pledged_amounts(): void {
+		$item_id = $this->create_item( $this->organizer );
+		$path    = "/items/$item_id";
+		$body    = [
+			'name'   => 'Cheese',
+			'amount' => 0.8,
+			'unit'   => 'kg',
+		];
+
+		$this->items->set_bring( $item_id, $this->guest, 200.0 );
+		$this->assertSame( 400, $this->send( $this->organizer, 'PUT', $path, $body )->get_status() );
+		$this->assertSame( 200, $this->send( $this->organizer, 'PUT', $path, [ 'unit' => 'g' ] + $body )->get_status() );
+
+		$this->items->set_bring( $item_id, $this->guest, null );
+		$this->assertSame( 200, $this->send( $this->organizer, 'PUT', $path, $body )->get_status() );
+	}
+
+	/**
 	 * Verifies guests cannot change items of others.
 	 *
 	 * @return void

@@ -65,6 +65,11 @@ final class ItemData {
 			return null;
 		}
 
+		// "1.000" and "1,250" are one or one thousand, depending on the language. Nobody writes the last zero of a fraction.
+		if ( \is_string( $value ) && \preg_match( '/[.,]\d\d0$/', \trim( $value ) ) === 1 ) {
+			throw new InvalidInput( __( 'Please write the amount without thousands separators.', 'food-with-friends' ) );
+		}
+
 		$number = \is_string( $value ) ? \str_replace( ',', '.', \trim( $value ) ) : $value;
 
 		// Three decimals are enough to turn grams into kilograms, more would only show up as rounding errors.

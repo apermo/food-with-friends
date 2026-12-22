@@ -268,7 +268,18 @@ final class RestController {
 	 * @throws InvalidInput If the input is not usable.
 	 */
 	public function update_item( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$this->items->update( $this->url_id( $request, 'item_id' ), ItemData::from_input( $request->get_params() ) );
+		$item_id = $this->url_id( $request, 'item_id' );
+		$data    = ItemData::from_input( $request->get_params() );
+		$item    = $this->items->find( $item_id );
+
+		// The pledged amounts would silently get a different meaning, 200 g would become 200 kg.
+		if ( $item !== null && $item->data->unit !== $data->unit && \array_sum( $item->brings ) > 0 ) {
+			throw new InvalidInput(
+				__( 'The unit cannot be changed, guests have already pledged amounts in it.', 'food-with-friends' ),
+			);
+		}
+
+		$this->items->update( $item_id, $data );
 
 		return $this->state_of_item( $request );
 	}
