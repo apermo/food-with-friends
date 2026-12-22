@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Apermo\FoodWithFriends\Tests\Integration;
 
+use Apermo\FoodWithFriends\EventComments;
 use Apermo\FoodWithFriends\Settings;
 use PasswordHash;
 use WP_Comment_Query;
@@ -219,6 +220,21 @@ class AccessTest extends RestTestCase {
 		);
 
 		$this->assertInstanceOf( WP_Error::class, $result );
+	}
+
+	/**
+	 * Verifies comments of guests are visible at once, while spam and other posts are still moderated.
+	 *
+	 * @return void
+	 */
+	public function test_guest_comments_need_no_approval(): void {
+		update_option( 'comment_moderation', '1', false );
+		wp_set_current_user( $this->guest );
+		$comment = [ 'comment_post_ID' => $this->event_id ];
+
+		$this->assertSame( 1, EventComments::approve( 0, $comment ) );
+		$this->assertSame( 'spam', EventComments::approve( 'spam', $comment ) );
+		$this->assertSame( 0, EventComments::approve( 0, [ 'comment_post_ID' => self::factory()->post->create() ] ) );
 	}
 
 	/**

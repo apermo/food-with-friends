@@ -130,6 +130,8 @@ test.describe('Planning a raclette', () => {
         await anna.locator('#comment').fill('I can only come at 8, please start without me.');
         await anna.locator('#submit').click();
         await expect(anna.getByText('I can only come at 8')).toBeVisible();
+        await ben.reload();
+        await expect(ben.getByText('I can only come at 8')).toBeVisible();
     });
 
     test('planner is accessible', async () => {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Apermo\FoodWithFriends;
 
 use WP_Comment_Query;
+use WP_Error;
 use WP_Post;
 
 /**
@@ -19,6 +20,7 @@ final class EventComments {
 	 */
 	public static function init(): void {
 		add_filter( 'comments_open', [ self::class, 'restrict_commenting' ], 10, 2 );
+		add_filter( 'pre_comment_approved', [ self::class, 'approve' ], 10, 2 );
 		add_action( 'pre_get_comments', [ self::class, 'hide_from_queries' ] );
 		add_filter( 'get_comments_number', [ self::class, 'hide_number' ], 10, 2 );
 		add_filter( 'comment_feed_where', [ self::class, 'hide_from_feeds' ] );
@@ -36,6 +38,21 @@ final class EventComments {
 		$event = Event::find( $post_id );
 
 		return $open && ( $event === null || Access::can_comment( $event, get_current_user_id() ) );
+	}
+
+	/**
+	 * Publishes comments on events without moderation, only guests with access can write them.
+	 *
+	 * @param int|string|WP_Error  $approved Status, 0 for moderation.
+	 * @param array<string, mixed> $comment  Comment data.
+	 *
+	 * @return int|string|WP_Error
+	 */
+	public static function approve( int|string|WP_Error $approved, array $comment ): int|string|WP_Error {
+		$event = Event::find( (int) ( $comment['comment_post_ID'] ?? 0 ) );
+		$held  = $approved === 0 || $approved === '0';
+
+		return $held && $event !== null && Access::can_comment( $event, get_current_user_id() ) ? 1 : $approved;
 	}
 
 	/**
