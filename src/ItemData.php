@@ -67,11 +67,14 @@ final class ItemData {
 
 		$number = \is_string( $value ) ? \str_replace( ',', '.', \trim( $value ) ) : $value;
 
-		if ( ! \is_numeric( $number ) || (float) $number <= 0 || ! \is_finite( (float) $number ) ) {
+		// Three decimals are enough to turn grams into kilograms, more would only show up as rounding errors.
+		$amount = \is_numeric( $number ) ? \round( (float) $number, 3 ) : 0.0;
+
+		if ( $amount <= 0 || ! \is_finite( $amount ) ) {
 			throw new InvalidInput( __( 'The amount must be a number greater than zero.', 'food-with-friends' ) );
 		}
 
-		return (float) $number;
+		return $amount;
 	}
 
 	/**

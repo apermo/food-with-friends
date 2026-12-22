@@ -159,6 +159,52 @@ class RestControllerTest extends RestTestCase {
 	}
 
 	/**
+	 * Verifies loosely typed flags are understood and unusable ones are rejected.
+	 *
+	 * @return void
+	 */
+	public function test_flags_are_validated(): void {
+		$path = "/events/{$this->event_id}/items";
+		$body = [
+			'name' => 'Shrimps',
+			'want' => 'true',
+		];
+
+		$this->assertSame( 201, $this->send( $this->guest, 'POST', $path, $body )->get_status() );
+		$this->assertSame( [ $this->guest ], $this->items->all( $this->event_id )[0]->wants );
+
+		$body['want'] = 'maybe';
+		$this->assertSame( 400, $this->send( $this->guest, 'POST', $path, $body )->get_status() );
+		$this->assertCount( 1, $this->items->all( $this->event_id ) );
+	}
+
+	/**
+	 * Verifies IDs in the body cannot replace the ones in the URL.
+	 *
+	 * @return void
+	 */
+	public function test_ids_are_only_read_from_url(): void {
+		$own_id     = $this->create_item( $this->guest );
+		$foreign_id = $this->create_item( $this->other_guest );
+
+		$response = $this->send(
+			$this->guest,
+			'PUT',
+			"/items/$own_id",
+			[
+				'item_id' => $foreign_id,
+				'name'    => 'Changed',
+			],
+		);
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'Changed', $this->items->find( $own_id )?->data->name );
+		$this->assertSame( 'Cheese', $this->items->find( $foreign_id )?->data->name );
+
+		$this->assertSame( 403, $this->send( $this->guest, 'DELETE', "/items/$foreign_id", [ 'item_id' => $own_id ] )->get_status() );
+		$this->assertNotNull( $this->items->find( $own_id ) );
+	}
+
+	/**
 	 * Verifies a response always belongs to the current user, whatever the request claims.
 	 *
 	 * @return void

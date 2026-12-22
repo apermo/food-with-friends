@@ -48,10 +48,21 @@ final class RestController {
 	 * @return void
 	 */
 	public function register_routes(): void {
+		$flag = [ 'type' => 'boolean' ];
+
 		$this->route( self::EVENT_ROUTE . '/items', WP_REST_Server::READABLE, $this->list_items( ... ), $this->can_view( ... ) );
-		$this->route( self::EVENT_ROUTE . '/items', WP_REST_Server::CREATABLE, $this->create_item( ... ), $this->can_participate( ... ) );
-		$this->route( self::EVENT_ROUTE . '/closed', 'PUT', $this->set_closed( ... ), $this->can_organize( ... ) );
-		$this->route( self::EVENT_ROUTE . '/import', 'POST', $this->import( ... ), $this->can_organize( ... ) );
+		$this->route(
+			self::EVENT_ROUTE . '/items',
+			WP_REST_Server::CREATABLE,
+			$this->create_item( ... ),
+			$this->can_participate( ... ),
+			[
+				'want' => $flag,
+				'bring' => $flag,
+			],
+		);
+		$this->route( self::EVENT_ROUTE . '/closed', 'PUT', $this->set_closed( ... ), $this->can_organize( ... ), [ 'closed' => $flag + [ 'required' => true ] ] );
+		$this->route( self::EVENT_ROUTE . '/import', 'POST', $this->import( ... ), $this->can_organize( ... ), [ 'include_duplicates' => $flag ] );
 		$this->route( self::EVENT_ROUTE . '/import/preview', 'POST', $this->preview_import( ... ), $this->can_organize( ... ) );
 		$this->route( self::ITEM_ROUTE, 'PUT', $this->update_item( ... ), $this->can_edit_item( ... ) );
 		$this->route( self::ITEM_ROUTE, 'DELETE', $this->delete_item( ... ), $this->can_edit_item( ... ) );
@@ -69,7 +80,7 @@ final class RestController {
 	 * @return bool|WP_Error
 	 */
 	public function can_view( WP_REST_Request $request ): bool|WP_Error {
-		$event = Event::find( (int) $request['event_id'] );
+		$event = Event::find( $this->url_id( $request, 'event_id' ) );
 
 		return $event === null ? $this->not_found() : Access::can_view( $event, get_current_user_id() );
 	}
@@ -82,7 +93,7 @@ final class RestController {
 	 * @return bool|WP_Error
 	 */
 	public function can_participate( WP_REST_Request $request ): bool|WP_Error {
-		$event = Event::find( (int) $request['event_id'] );
+		$event = Event::find( $this->url_id( $request, 'event_id' ) );
 
 		return $this->check_participation( $event );
 	}
@@ -95,7 +106,7 @@ final class RestController {
 	 * @return bool|WP_Error
 	 */
 	public function can_respond( WP_REST_Request $request ): bool|WP_Error {
-		$item  = $this->items->find( (int) $request['item_id'] );
+		$item  = $this->items->find( $this->url_id( $request, 'item_id' ) );
 		$event = Event::find( $item->event_id ?? 0 );
 
 		return $this->check_participation( $event );
@@ -109,7 +120,7 @@ final class RestController {
 	 * @return bool|WP_Error
 	 */
 	public function can_edit_item( WP_REST_Request $request ): bool|WP_Error {
-		$item  = $this->items->find( (int) $request['item_id'] );
+		$item  = $this->items->find( $this->url_id( $request, 'item_id' ) );
 		$event = Event::find( $item->event_id ?? 0 );
 
 		if ( $item === null || $event === null ) {
@@ -129,7 +140,7 @@ final class RestController {
 	 * @return bool|WP_Error
 	 */
 	public function can_organize( WP_REST_Request $request ): bool|WP_Error {
-		$event = Event::find( (int) $request['event_id'] );
+		$event = Event::find( $this->url_id( $request, 'event_id' ) );
 		if ( $event === null ) {
 			return $this->not_found();
 		}
@@ -145,7 +156,7 @@ final class RestController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function list_items( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		return $this->state( (int) $request['event_id'] );
+		return $this->state( $this->url_id( $request, 'event_id' ) );
 	}
 
 	/**
@@ -158,7 +169,7 @@ final class RestController {
 	 * @throws InvalidInput If the input is not usable.
 	 */
 	public function create_item( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$event_id = (int) $request['event_id'];
+		$event_id = $this->url_id( $request, 'event_id' );
 		$user_id  = get_current_user_id();
 		$data     = ItemData::from_input( $request->get_params() );
 
@@ -187,17 +198,11 @@ final class RestController {
 	 * @param WP_REST_Request $request Request.
 	 *
 	 * @return WP_REST_Response|WP_Error
-	 *
-	 * @throws InvalidInput If the new state is missing.
 	 */
 	public function set_closed( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		if ( ! \is_bool( $request['closed'] ) ) {
-			throw new InvalidInput( __( 'The new state is missing.', 'food-with-friends' ) );
-		}
+		Event::find( $this->url_id( $request, 'event_id' ) )?->set_closed( $request['closed'] );
 
-		Event::find( (int) $request['event_id'] )?->set_closed( $request['closed'] );
-
-		return $this->state( (int) $request['event_id'] );
+		return $this->state( $this->url_id( $request, 'event_id' ) );
 	}
 
 	/**
@@ -236,7 +241,7 @@ final class RestController {
 	 * @throws InvalidInput If the list is not usable.
 	 */
 	public function import( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$event_id               = (int) $request['event_id'];
+		$event_id               = $this->url_id( $request, 'event_id' );
 		[ $items, $duplicates ] = $this->read_import( $request );
 
 		foreach ( $items as $index => $item ) {
@@ -258,7 +263,7 @@ final class RestController {
 	 * @throws InvalidInput If the input is not usable.
 	 */
 	public function update_item( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$this->items->update( (int) $request['item_id'], ItemData::from_input( $request->get_params() ) );
+		$this->items->update( $this->url_id( $request, 'item_id' ), ItemData::from_input( $request->get_params() ) );
 
 		return $this->state_of_item( $request );
 	}
@@ -271,7 +276,7 @@ final class RestController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function delete_item( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$item_id  = (int) $request['item_id'];
+		$item_id  = $this->url_id( $request, 'item_id' );
 		$event_id = $this->items->find( $item_id )->event_id ?? 0;
 		$this->items->delete( $item_id );
 
@@ -286,7 +291,7 @@ final class RestController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function set_want( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$this->items->set_want( (int) $request['item_id'], get_current_user_id() );
+		$this->items->set_want( $this->url_id( $request, 'item_id' ), get_current_user_id() );
 
 		return $this->state_of_item( $request );
 	}
@@ -299,7 +304,7 @@ final class RestController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function remove_want( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$this->items->remove_want( (int) $request['item_id'], get_current_user_id() );
+		$this->items->remove_want( $this->url_id( $request, 'item_id' ), get_current_user_id() );
 
 		return $this->state_of_item( $request );
 	}
@@ -315,7 +320,7 @@ final class RestController {
 	 */
 	public function set_bring( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		$amount = ItemData::parse_amount( $request['amount'] );
-		$this->items->set_bring( (int) $request['item_id'], get_current_user_id(), $amount );
+		$this->items->set_bring( $this->url_id( $request, 'item_id' ), get_current_user_id(), $amount );
 
 		return $this->state_of_item( $request );
 	}
@@ -328,9 +333,21 @@ final class RestController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function remove_bring( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$this->items->remove_bring( (int) $request['item_id'], get_current_user_id() );
+		$this->items->remove_bring( $this->url_id( $request, 'item_id' ), get_current_user_id() );
 
 		return $this->state_of_item( $request );
+	}
+
+	/**
+	 * Reads an ID from the URL. Parameters of the same name in the body would otherwise take precedence.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @param string          $name    Name of the ID.
+	 *
+	 * @return int
+	 */
+	private function url_id( WP_REST_Request $request, string $name ): int {
+		return (int) ( $request->get_url_params()[ $name ] ?? 0 );
 	}
 
 	/**
@@ -347,7 +364,7 @@ final class RestController {
 		$items    = ItemImport::parse( \is_string( $json ) ? $json : '' );
 		$existing = \array_map(
 			static fn ( Item $item ): string => $item->data->name,
-			$this->items->all( (int) $request['event_id'] ),
+			$this->items->all( $this->url_id( $request, 'event_id' ) ),
 		);
 
 		return [ $items, ItemImport::find_duplicates( $items, $existing ) ];
@@ -384,18 +401,20 @@ final class RestController {
 	/**
 	 * Registers a route and reports invalid input as client error.
 	 *
-	 * @param string  $path       Route below the namespace.
-	 * @param string  $methods    HTTP methods.
-	 * @param Closure $callback   Handles the request.
-	 * @param Closure $permission Checks the access.
+	 * @param string                              $path       Route below the namespace.
+	 * @param string                              $methods    HTTP methods.
+	 * @param Closure                             $callback   Handles the request.
+	 * @param Closure                             $permission Checks the access.
+	 * @param array<string, array<string, mixed>> $args Parameters that WordPress validates.
 	 *
 	 * @return void
 	 */
-	private function route( string $path, string $methods, Closure $callback, Closure $permission ): void {
+	private function route( string $path, string $methods, Closure $callback, Closure $permission, array $args = [] ): void {
 		register_rest_route(
 			self::REST_NAMESPACE,
 			$path,
 			[
+				'args'                => $args,
 				'methods'             => $methods,
 				'permission_callback' => $permission,
 				'callback'            => static function ( WP_REST_Request $request ) use ( $callback ): WP_REST_Response|WP_Error {
@@ -417,7 +436,7 @@ final class RestController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	private function state_of_item( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		return $this->state( $this->items->find( (int) $request['item_id'] )->event_id ?? 0 );
+		return $this->state( $this->items->find( $this->url_id( $request, 'item_id' ) )->event_id ?? 0 );
 	}
 
 	/**

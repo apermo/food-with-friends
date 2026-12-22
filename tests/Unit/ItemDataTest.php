@@ -38,6 +38,7 @@ class ItemDataTest extends TestCase {
 	public static function provide_invalid_amounts(): iterable {
 		yield 'zero' => [ 0 ];
 		yield 'negative' => [ -1 ];
+		yield 'rounded to zero' => [ 0.0004 ];
 		yield 'text' => [ 'some' ];
 		yield 'infinite' => [ '1e999' ];
 		yield 'thousands separator' => [ '1.000,5' ];
@@ -123,6 +124,7 @@ class ItemDataTest extends TestCase {
 	public function test_amount_accepts_decimal_comma(): void {
 		$this->assertSame( 0.5, ItemData::parse_amount( '0,5' ) );
 		$this->assertSame( 1.25, ItemData::parse_amount( '1.25' ) );
+		$this->assertSame( 0.333, ItemData::parse_amount( 0.33333 ) );
 	}
 
 	/**
