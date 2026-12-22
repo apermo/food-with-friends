@@ -8,7 +8,6 @@ use Apermo\FoodWithFriends\EventPostType;
 use Apermo\FoodWithFriends\Main;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
-use Mockery;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -81,30 +80,27 @@ class MainTest extends TestCase {
 	}
 
 	/**
-	 * Verifies activation makes the event URLs available.
+	 * Verifies activation lets WordPress rebuild the URLs.
 	 *
 	 * @return void
 	 */
-	public function test_activate_flushes_rewrite_rules(): void {
-		Functions\stubs( [ '__' => null ] );
-		Functions\expect( 'register_post_type' )->once()->with( EventPostType::NAME, Mockery::type( 'array' ) );
-		Functions\expect( 'flush_rewrite_rules' )->once();
+	public function test_activate_resets_rewrite_rules(): void {
+		Functions\expect( 'delete_option' )->once()->with( 'rewrite_rules' );
 
-		Main::activate();
-		$this->addToAssertionCount( 2 );
+		Main::activate( false );
+		$this->addToAssertionCount( 1 );
 	}
 
 	/**
-	 * Verifies deactivation removes the event URLs.
+	 * Verifies deactivation lets WordPress rebuild the URLs without events.
 	 *
 	 * @return void
 	 */
-	public function test_deactivate_flushes_rewrite_rules(): void {
-		Functions\expect( 'unregister_post_type' )->once()->with( EventPostType::NAME );
-		Functions\expect( 'flush_rewrite_rules' )->once();
+	public function test_deactivate_resets_rewrite_rules(): void {
+		Functions\expect( 'delete_option' )->once()->with( 'rewrite_rules' );
 
-		Main::deactivate();
-		$this->addToAssertionCount( 2 );
+		Main::deactivate( false );
+		$this->addToAssertionCount( 1 );
 	}
 
 	/**

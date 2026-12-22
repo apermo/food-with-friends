@@ -65,4 +65,13 @@ class LocalDateTimeTest extends TestCase {
 			$this->assertSame( 0, LocalDateTime::parse( $input ), $input );
 		}
 	}
+
+	/**
+	 * Verifies a time skipped by the switch to summer time moves forward instead of being lost.
+	 *
+	 * @return void
+	 */
+	public function test_skipped_hour_moves_forward(): void {
+		$this->assertSame( '2027-03-28T03:30', LocalDateTime::format( LocalDateTime::parse( '2027-03-28T02:30' ) ) );
+	}
 }

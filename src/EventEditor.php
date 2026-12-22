@@ -54,7 +54,7 @@ final class EventEditor {
 			return;
 		}
 
-		wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD );
+		wp_nonce_field( self::NONCE_ACTION . $post->ID, self::NONCE_FIELD );
 		?>
 		<p>
 			<label for="food-friends-date"><?php esc_html_e( 'Date and time', 'food-with-friends' ); ?></label>
@@ -89,7 +89,7 @@ final class EventEditor {
 		$nonce = sanitize_text_field( wp_unslash( $_POST[ self::NONCE_FIELD ] ?? '' ) );
 
 		if (
-			wp_verify_nonce( $nonce, self::NONCE_ACTION ) === false
+			wp_verify_nonce( $nonce, self::NONCE_ACTION . $event_id ) === false
 			|| wp_is_post_autosave( $event_id ) !== false
 			|| ! current_user_can( 'edit_post', $event_id )
 		) {
@@ -100,8 +100,25 @@ final class EventEditor {
 		$closes_at = sanitize_text_field( wp_unslash( $_POST['food_friends_closes_at'] ?? '' ) );
 		$people    = (int) sanitize_text_field( wp_unslash( $_POST['food_friends_people'] ?? '' ) );
 
-		update_post_meta( $event_id, Event::META_DATE, LocalDateTime::parse( $date ) );
-		update_post_meta( $event_id, Event::META_CLOSES_AT, LocalDateTime::parse( $closes_at ) );
+		self::save_date( $event_id, Event::META_DATE, $date );
+		self::save_date( $event_id, Event::META_CLOSES_AT, $closes_at );
 		update_post_meta( $event_id, Event::META_PEOPLE, \max( 0, $people ) );
+	}
+
+	/**
+	 * Saves a date, keeps the stored one if the input is not readable.
+	 *
+	 * @param int    $event_id Event ID.
+	 * @param string $key      Meta key.
+	 * @param string $value    Submitted value.
+	 *
+	 * @return void
+	 */
+	private static function save_date( int $event_id, string $key, string $value ): void {
+		$timestamp = LocalDateTime::parse( $value );
+
+		if ( $timestamp !== 0 || $value === '' ) {
+			update_post_meta( $event_id, $key, $timestamp );
+		}
 	}
 }

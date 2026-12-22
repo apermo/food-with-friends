@@ -45,21 +45,23 @@ class Main {
 	/**
 	 * Activates the plugin.
 	 *
+	 * @param bool $network_wide Whether the plugin is activated for all sites of a network.
+	 *
 	 * @return void
 	 */
-	public static function activate(): void {
-		EventPostType::register();
-		flush_rewrite_rules();
+	public static function activate( bool $network_wide = false ): void {
+		self::reset_rewrite_rules( $network_wide );
 	}
 
 	/**
 	 * Deactivates the plugin.
 	 *
+	 * @param bool $network_wide Whether the plugin is deactivated for all sites of a network.
+	 *
 	 * @return void
 	 */
-	public static function deactivate(): void {
-		unregister_post_type( EventPostType::NAME );
-		flush_rewrite_rules();
+	public static function deactivate( bool $network_wide = false ): void {
+		self::reset_rewrite_rules( $network_wide );
 	}
 
 	/**
@@ -71,5 +73,29 @@ class Main {
 		EventPostType::init();
 		EventEditor::init();
 		ItemRepository::init();
+	}
+
+	/**
+	 * Deletes the stored rewrite rules, WordPress rebuilds them on the next request of each site.
+	 *
+	 * @param bool $network_wide Whether to include all sites of the network.
+	 *
+	 * @return void
+	 */
+	private static function reset_rewrite_rules( bool $network_wide ): void {
+		if ( ! $network_wide ) {
+			delete_option( 'rewrite_rules' );
+			return;
+		}
+
+		$site_ids = get_sites(
+			[
+				'fields' => 'ids',
+				'number' => 0,
+			],
+		);
+		foreach ( $site_ids as $site_id ) {
+			delete_blog_option( $site_id, 'rewrite_rules' );
+		}
 	}
 }

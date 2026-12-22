@@ -7,6 +7,7 @@ namespace Apermo\FoodWithFriends\Tests\Integration;
 use Apermo\FoodWithFriends\Event;
 use Apermo\FoodWithFriends\EventEditor;
 use Apermo\FoodWithFriends\EventPostType;
+use Apermo\FoodWithFriends\Main;
 use WP_UnitTestCase;
 
 /**
@@ -100,6 +101,61 @@ class EventPostTypeTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Verifies an unreadable date keeps the stored one, an empty one clears it.
+	 *
+	 * @return void
+	 */
+	public function test_invalid_date_keeps_stored_value(): void {
+		$event_id = $this->create_event_as( 'author' );
+		$this->submit( $event_id );
+		$closes_at = Event::find( $event_id )?->closes_at();
+
+		$this->submit( $event_id, [ 'food_friends_closes_at' => '12026-12-30T12:00' ] );
+		$this->assertSame( $closes_at, Event::find( $event_id )?->closes_at() );
+
+		$this->submit( $event_id, [ 'food_friends_closes_at' => '' ] );
+		$this->assertSame( 0, Event::find( $event_id )?->closes_at() );
+	}
+
+	/**
+	 * Verifies the form of one event cannot change another event.
+	 *
+	 * @return void
+	 */
+	public function test_form_only_applies_to_its_event(): void {
+		$event_id = $this->create_event_as( 'author' );
+		$other_id = self::factory()->post->create(
+			[
+				'post_type'   => EventPostType::NAME,
+				'post_author' => get_current_user_id(),
+			],
+		);
+		$this->submit( $event_id );
+		wp_update_post( [ 'ID' => $other_id ] );
+
+		$this->assertSame( 0, Event::find( $other_id )?->people() );
+	}
+
+	/**
+	 * Verifies network activation refreshes the URLs of every site.
+	 *
+	 * @group ms-required
+	 *
+	 * @return void
+	 */
+	public function test_network_activation_resets_rules_on_all_sites(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+
+		$site_id = self::factory()->blog->create();
+		update_blog_option( $site_id, 'rewrite_rules', [ 'stale' => 'index.php' ] );
+
+		Main::activate( true );
+		$this->assertFalse( get_blog_option( $site_id, 'rewrite_rules' ) );
+	}
+
+	/**
 	 * Verifies only events can be found.
 	 *
 	 * @return void
@@ -139,7 +195,7 @@ class EventPostTypeTest extends WP_UnitTestCase {
 	private function submit( int $event_id, array $overrides = [] ): void {
 		$_POST = \array_merge(
 			[
-				'food_friends_event_nonce' => wp_create_nonce( EventEditor::NONCE_ACTION ),
+				'food_friends_event_nonce' => wp_create_nonce( EventEditor::NONCE_ACTION . $event_id ),
 				'food_friends_date'        => '2026-12-31T19:00',
 				'food_friends_closes_at'   => '2026-12-30T12:00',
 				'food_friends_people'      => '4',

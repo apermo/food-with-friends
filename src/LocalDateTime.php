@@ -22,9 +22,10 @@ final class LocalDateTime {
 	 */
 	public static function parse( string $value ): int {
 		$date = DateTimeImmutable::createFromFormat( '!' . self::FORMAT, $value, wp_timezone() );
+		// PHP only warns about impossible dates such as 31 February and rolls them over. PHP 8.1 always returns an array.
+		$errors = DateTimeImmutable::getLastErrors();
 
-		// PHP rolls impossible dates over, e.g. 31 February becomes 3 March.
-		if ( $date === false || $date->format( self::FORMAT ) !== $value ) {
+		if ( $date === false || ( $errors !== false && $errors['warning_count'] > 0 ) ) {
 			return 0;
 		}
 
