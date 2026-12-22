@@ -1,0 +1,320 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Apermo\FoodWithFriends;
+
+use Closure;
+use WP_Error;
+use WP_REST_Request;
+use WP_REST_Response;
+use WP_REST_Server;
+
+/**
+ * Provides the REST API of the event page.
+ *
+ * Every successful request returns the current state of the event, so the page always shows the latest responses.
+ */
+final class RestController {
+
+	public const REST_NAMESPACE = 'food-with-friends/v1';
+
+	private const EVENT_ROUTE = '/events/(?P<event_id>\d+)';
+	private const ITEM_ROUTE  = '/items/(?P<item_id>\d+)';
+
+	/**
+	 * Uses the given storage.
+	 *
+	 * @param ItemRepository $items Item storage.
+	 */
+	public function __construct( private readonly ItemRepository $items ) {
+	}
+
+	/**
+	 * Adds the hooks.
+	 *
+	 * @return void
+	 */
+	public static function init(): void {
+		add_action(
+			'rest_api_init',
+			static fn () => ( new self( new ItemRepository() ) )->register_routes(),
+		);
+	}
+
+	/**
+	 * Registers the routes.
+	 *
+	 * @return void
+	 */
+	public function register_routes(): void {
+		$this->route( self::EVENT_ROUTE . '/items', WP_REST_Server::READABLE, $this->list_items( ... ), $this->can_view( ... ) );
+		$this->route( self::EVENT_ROUTE . '/items', WP_REST_Server::CREATABLE, $this->create_item( ... ), $this->can_participate( ... ) );
+		$this->route( self::ITEM_ROUTE, 'PUT', $this->update_item( ... ), $this->can_edit_item( ... ) );
+		$this->route( self::ITEM_ROUTE, 'DELETE', $this->delete_item( ... ), $this->can_edit_item( ... ) );
+		$this->route( self::ITEM_ROUTE . '/want', 'PUT', $this->set_want( ... ), $this->can_respond( ... ) );
+		$this->route( self::ITEM_ROUTE . '/want', 'DELETE', $this->remove_want( ... ), $this->can_respond( ... ) );
+		$this->route( self::ITEM_ROUTE . '/bring', 'PUT', $this->set_bring( ... ), $this->can_respond( ... ) );
+		$this->route( self::ITEM_ROUTE . '/bring', 'DELETE', $this->remove_bring( ... ), $this->can_respond( ... ) );
+	}
+
+	/**
+	 * Checks whether the current user may see the event.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return bool|WP_Error
+	 */
+	public function can_view( WP_REST_Request $request ): bool|WP_Error {
+		$event = Event::find( (int) $request['event_id'] );
+
+		return $event === null ? $this->not_found() : Access::can_view( $event, get_current_user_id() );
+	}
+
+	/**
+	 * Checks whether the current user may add items to the event.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return bool|WP_Error
+	 */
+	public function can_participate( WP_REST_Request $request ): bool|WP_Error {
+		$event = Event::find( (int) $request['event_id'] );
+
+		return $event === null ? $this->not_found() : Access::can_participate( $event, get_current_user_id() );
+	}
+
+	/**
+	 * Checks whether the current user may respond to the item.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return bool|WP_Error
+	 */
+	public function can_respond( WP_REST_Request $request ): bool|WP_Error {
+		$item  = $this->items->find( (int) $request['item_id'] );
+		$event = Event::find( $item->event_id ?? 0 );
+
+		return $event === null ? $this->not_found() : Access::can_participate( $event, get_current_user_id() );
+	}
+
+	/**
+	 * Checks whether the current user may edit or delete the item.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return bool|WP_Error
+	 */
+	public function can_edit_item( WP_REST_Request $request ): bool|WP_Error {
+		$item  = $this->items->find( (int) $request['item_id'] );
+		$event = Event::find( $item->event_id ?? 0 );
+
+		if ( $item === null || $event === null ) {
+			return $this->not_found();
+		}
+
+		return Access::can_edit_item( $event, $item, get_current_user_id() );
+	}
+
+	/**
+	 * Returns the items of an event.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function list_items( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		return $this->state( (int) $request['event_id'] );
+	}
+
+	/**
+	 * Adds an item, optionally with the responses of the current user.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 *
+	 * @throws InvalidInput If the input is not usable.
+	 */
+	public function create_item( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$event_id = (int) $request['event_id'];
+		$user_id  = get_current_user_id();
+		$data     = ItemData::from_input( $request->get_params() );
+		$brings   = $request['bring'] === true;
+		$amount   = $brings ? ItemData::parse_amount( $request['bring_amount'] ) : null;
+
+		$item_id = $this->items->create( $event_id, $data, $user_id );
+		if ( $item_id === 0 ) {
+			return new WP_Error(
+				'food_friends_not_saved',
+				__( 'The item could not be saved.', 'food-with-friends' ),
+				[ 'status' => 500 ],
+			);
+		}
+
+		if ( $request['want'] === true ) {
+			$this->items->set_want( $item_id, $user_id );
+		}
+		if ( $brings ) {
+			$this->items->set_bring( $item_id, $user_id, $amount );
+		}
+
+		return $this->state( $event_id, 201 );
+	}
+
+	/**
+	 * Replaces the fields of an item.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 *
+	 * @throws InvalidInput If the input is not usable.
+	 */
+	public function update_item( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$this->items->update( (int) $request['item_id'], ItemData::from_input( $request->get_params() ) );
+
+		return $this->state_of_item( $request );
+	}
+
+	/**
+	 * Deletes an item.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function delete_item( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$item_id  = (int) $request['item_id'];
+		$event_id = $this->items->find( $item_id )->event_id ?? 0;
+		$this->items->delete( $item_id );
+
+		return $this->state( $event_id );
+	}
+
+	/**
+	 * Saves that the current user wants the item.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function set_want( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$this->items->set_want( (int) $request['item_id'], get_current_user_id() );
+
+		return $this->state_of_item( $request );
+	}
+
+	/**
+	 * Removes that the current user wants the item.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function remove_want( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$this->items->remove_want( (int) $request['item_id'], get_current_user_id() );
+
+		return $this->state_of_item( $request );
+	}
+
+	/**
+	 * Saves that the current user brings the item.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 *
+	 * @throws InvalidInput If the amount is not usable.
+	 */
+	public function set_bring( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$amount = ItemData::parse_amount( $request['amount'] );
+		$this->items->set_bring( (int) $request['item_id'], get_current_user_id(), $amount );
+
+		return $this->state_of_item( $request );
+	}
+
+	/**
+	 * Removes that the current user brings the item.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function remove_bring( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$this->items->remove_bring( (int) $request['item_id'], get_current_user_id() );
+
+		return $this->state_of_item( $request );
+	}
+
+	/**
+	 * Registers a route and reports invalid input as client error.
+	 *
+	 * @param string  $path       Route below the namespace.
+	 * @param string  $methods    HTTP methods.
+	 * @param Closure $callback   Handles the request.
+	 * @param Closure $permission Checks the access.
+	 *
+	 * @return void
+	 */
+	private function route( string $path, string $methods, Closure $callback, Closure $permission ): void {
+		register_rest_route(
+			self::REST_NAMESPACE,
+			$path,
+			[
+				'methods'             => $methods,
+				'permission_callback' => $permission,
+				'callback'            => static function ( WP_REST_Request $request ) use ( $callback ): WP_REST_Response|WP_Error {
+					try {
+						return $callback( $request );
+					} catch ( InvalidInput $exception ) {
+						return new WP_Error( 'food_friends_invalid_input', $exception->getMessage(), [ 'status' => 400 ] );
+					}
+				},
+			],
+		);
+	}
+
+	/**
+	 * Returns the state of the event the requested item belongs to.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	private function state_of_item( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		return $this->state( $this->items->find( (int) $request['item_id'] )->event_id ?? 0 );
+	}
+
+	/**
+	 * Returns the current state of an event for the current user.
+	 *
+	 * @param int $event_id Event ID.
+	 * @param int $status   HTTP status.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	private function state( int $event_id, int $status = 200 ): WP_REST_Response|WP_Error {
+		$event = Event::find( $event_id );
+		if ( $event === null ) {
+			return $this->not_found();
+		}
+
+		$state = EventState::for_user( $event, $this->items->all( $event_id ), get_current_user_id() );
+
+		return new WP_REST_Response( $state, $status );
+	}
+
+	/**
+	 * Builds the error for unknown events and items.
+	 *
+	 * @return WP_Error
+	 */
+	private function not_found(): WP_Error {
+		return new WP_Error(
+			'food_friends_not_found',
+			__( 'This event or item does not exist anymore.', 'food-with-friends' ),
+			[ 'status' => 404 ],
+		);
+	}
+}

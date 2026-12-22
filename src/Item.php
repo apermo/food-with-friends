@@ -28,4 +28,42 @@ final class Item {
 		public readonly array $brings,
 	) {
 	}
+
+	/**
+	 * Returns the amount nobody brings yet.
+	 *
+	 * @return float|null Null if the item has no needed amount.
+	 */
+	public function missing(): ?float {
+		if ( $this->data->amount === null ) {
+			return null;
+		}
+
+		// A pledge without an amount means "I take care of it".
+		if ( \in_array( null, $this->brings, true ) ) {
+			return 0.0;
+		}
+
+		return \max( 0.0, \round( $this->data->amount - \array_sum( $this->brings ), 3 ) );
+	}
+
+	/**
+	 * Checks whether nothing has to be bought.
+	 *
+	 * @return bool
+	 */
+	public function is_covered(): bool {
+		return $this->data->amount === null ? $this->brings !== [] : $this->missing() === 0.0;
+	}
+
+	/**
+	 * Checks whether anyone except the given user wants or brings the item.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return bool
+	 */
+	public function has_responses_of_others( int $user_id ): bool {
+		return \array_diff( [ ...$this->wants, ...\array_keys( $this->brings ) ], [ $user_id ] ) !== [];
+	}
 }

@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Apermo\FoodWithFriends\Tests\Unit;
+
+use Apermo\FoodWithFriends\Item;
+use Apermo\FoodWithFriends\ItemData;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Tests for the calculated values of an item.
+ */
+class ItemTest extends TestCase {
+
+	/**
+	 * Verifies pledges reduce the missing amount but never below zero.
+	 *
+	 * @return void
+	 */
+	public function test_missing_amount(): void {
+		$this->assertSame( 800.0, $this->item( 800.0, [] )->missing() );
+		$this->assertSame(
+			550.0,
+			$this->item(
+				800.0,
+				[
+					1 => 200.0,
+					2 => 50.0,
+				],
+			)->missing(),
+		);
+		$this->assertSame( 0.0, $this->item( 800.0, [ 1 => 900.0 ] )->missing() );
+	}
+
+	/**
+	 * Verifies fractions do not leave a rounding rest.
+	 *
+	 * @return void
+	 */
+	public function test_missing_amount_has_no_rounding_rest(): void {
+		$this->assertSame(
+			0.0,
+			$this->item(
+				0.3,
+				[
+					1 => 0.1,
+					2 => 0.2,
+				],
+			)->missing(),
+		);
+		$this->assertSame( 0.1, $this->item( 0.3, [ 1 => 0.2 ] )->missing() );
+	}
+
+	/**
+	 * Verifies a pledge without an amount covers the whole item.
+	 *
+	 * @return void
+	 */
+	public function test_pledge_without_amount_covers_item(): void {
+		$this->assertSame( 0.0, $this->item( 800.0, [ 1 => null ] )->missing() );
+		$this->assertTrue( $this->item( 800.0, [ 1 => null ] )->is_covered() );
+	}
+
+	/**
+	 * Verifies an item without a needed amount is covered as soon as someone brings it.
+	 *
+	 * @return void
+	 */
+	public function test_item_without_amount(): void {
+		$this->assertNull( $this->item( null, [] )->missing() );
+		$this->assertFalse( $this->item( null, [] )->is_covered() );
+		$this->assertTrue( $this->item( null, [ 1 => 200.0 ] )->is_covered() );
+	}
+
+	/**
+	 * Verifies partial pledges do not cover an item.
+	 *
+	 * @return void
+	 */
+	public function test_partly_pledged_item_is_not_covered(): void {
+		$this->assertFalse( $this->item( 800.0, [ 1 => 200.0 ] )->is_covered() );
+		$this->assertTrue( $this->item( 800.0, [ 1 => 800.0 ] )->is_covered() );
+	}
+
+	/**
+	 * Builds an item.
+	 *
+	 * @param float|null             $amount Needed amount.
+	 * @param array<int, float|null> $brings Pledges.
+	 *
+	 * @return Item
+	 */
+	private function item( ?float $amount, array $brings ): Item {
+		return new Item( 1, 1, 1, new ItemData( 'Cheese', '', $amount, 'g' ), [], $brings );
+	}
+}

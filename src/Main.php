@@ -73,6 +73,7 @@ class Main {
 		EventPostType::init();
 		EventEditor::init();
 		ItemRepository::init();
+		RestController::init();
 	}
 
 	/**
