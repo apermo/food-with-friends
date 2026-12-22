@@ -20,6 +20,7 @@ final class EventComments {
 	public static function init(): void {
 		add_filter( 'comments_open', [ self::class, 'restrict_commenting' ], 10, 2 );
 		add_action( 'pre_get_comments', [ self::class, 'hide_from_queries' ] );
+		add_filter( 'get_comments_number', [ self::class, 'hide_number' ], 10, 2 );
 		add_filter( 'comment_feed_where', [ self::class, 'hide_from_feeds' ] );
 	}
 
@@ -35,6 +36,20 @@ final class EventComments {
 		$event = Event::find( $post_id );
 
 		return $open && ( $event === null || Access::can_comment( $event, get_current_user_id() ) );
+	}
+
+	/**
+	 * Hides the number of comments from users who may not read them.
+	 *
+	 * @param string|int $number  Number of comments.
+	 * @param int        $post_id Post ID.
+	 *
+	 * @return string|int
+	 */
+	public static function hide_number( string|int $number, int $post_id ): string|int {
+		$event = Event::find( $post_id );
+
+		return $event === null || Access::can_comment( $event, get_current_user_id() ) ? $number : 0;
 	}
 
 	/**
@@ -79,7 +94,8 @@ final class EventComments {
 			[
 				'post_type'   => EventPostType::NAME,
 				'post_status' => \array_values( get_post_stati() ),
-				'numberposts' => -1,
+				// Unlike an unlimited number, this cannot be reduced by themes that change all post queries.
+				'nopaging'    => true,
 			],
 		);
 		$hidden = \array_filter(

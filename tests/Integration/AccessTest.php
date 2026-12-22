@@ -8,6 +8,7 @@ use Apermo\FoodWithFriends\Settings;
 use PasswordHash;
 use WP_Comment_Query;
 use WP_Error;
+use WP_Query;
 
 /**
  * Tests for the event password, the setting for logged-out visitors and the visibility of comments.
@@ -136,6 +137,50 @@ class AccessTest extends RestTestCase {
 		wp_set_current_user( $this->organizer );
 
 		$this->assertTrue( post_password_required( $post_id ) );
+	}
+
+	/**
+	 * Verifies a missing post does not cause an error, WordPress checks it for comments of deleted posts.
+	 *
+	 * @return void
+	 */
+	public function test_password_check_accepts_missing_post(): void {
+		unset( $GLOBALS['post'] );
+
+		$this->assertFalse( post_password_required( \PHP_INT_MAX ) );
+	}
+
+	/**
+	 * Verifies the number of comments is only visible with access.
+	 *
+	 * @return void
+	 */
+	public function test_comment_count_is_hidden(): void {
+		self::factory()->comment->create( [ 'comment_post_ID' => $this->event_id ] );
+
+		wp_set_current_user( 0 );
+		$this->assertSame( 0, (int) get_comments_number( $this->event_id ) );
+		wp_set_current_user( $this->guest );
+		$this->assertSame( 1, (int) get_comments_number( $this->event_id ) );
+	}
+
+	/**
+	 * Verifies a theme that limits all post queries does not make comments visible.
+	 *
+	 * @return void
+	 */
+	public function test_comments_stay_hidden_with_limited_queries(): void {
+		self::factory()->comment->create( [ 'comment_post_ID' => $this->event_id ] );
+		self::factory()->post->create(
+			[
+				'post_type' => 'food_friends_event',
+				'post_date' => '2030-01-01 00:00:00',
+			],
+		);
+		add_action( 'pre_get_posts', static fn ( WP_Query $query ) => $query->set( 'posts_per_page', 1 ) );
+		wp_set_current_user( 0 );
+
+		$this->assertSame( [], ( new WP_Comment_Query() )->query( [ 'fields' => 'ids' ] ) );
 	}
 
 	/**

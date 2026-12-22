@@ -23,13 +23,13 @@ final class Access {
 	/**
 	 * Lets the organizer open an event without entering the password they set.
 	 *
-	 * @param bool    $required Whether the password is required.
-	 * @param WP_Post $post     Post.
+	 * @param bool         $required Whether the password is required.
+	 * @param WP_Post|null $post     Post, null if it does not exist.
 	 *
 	 * @return bool
 	 */
-	public static function skip_password_for_organizer( bool $required, WP_Post $post ): bool {
-		if ( ! $required || $post->post_type !== EventPostType::NAME ) {
+	public static function skip_password_for_organizer( bool $required, ?WP_Post $post ): bool {
+		if ( ! $required || $post === null || $post->post_type !== EventPostType::NAME ) {
 			return $required;
 		}
 
