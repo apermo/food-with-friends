@@ -23,6 +23,8 @@ function food_friends_uninstall_site(): void {
 	foreach ( $food_friends_ids as $food_friends_id ) {
 		wp_delete_post( $food_friends_id, true );
 	}
+
+	delete_option( 'food_friends_public_view' );
 }
 
 if ( is_multisite() ) {

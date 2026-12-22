@@ -7,6 +7,7 @@ namespace Apermo\FoodWithFriends\Tests\Integration;
 use Apermo\FoodWithFriends\EventPostType;
 use Apermo\FoodWithFriends\ItemData;
 use Apermo\FoodWithFriends\ItemRepository;
+use Apermo\FoodWithFriends\Settings;
 use WP_UnitTestCase;
 
 /**
@@ -25,6 +26,7 @@ class UninstallTest extends WP_UnitTestCase {
 		$trash_id = self::factory()->post->create( [ 'post_type' => EventPostType::NAME ] );
 		$item_id  = ( new ItemRepository() )->create( $event_id, new ItemData( 'Cheese', '', null, '' ), 1 );
 		wp_trash_post( $trash_id );
+		update_option( Settings::PUBLIC_VIEW, true, false );
 		unregister_post_type( EventPostType::NAME );
 		unregister_post_type( ItemRepository::POST_TYPE );
 
@@ -35,6 +37,7 @@ class UninstallTest extends WP_UnitTestCase {
 		EventPostType::register();
 		ItemRepository::register();
 
+		$this->assertFalse( get_option( Settings::PUBLIC_VIEW, false ) );
 		$this->assertNotNull( get_post( $post_id ) );
 		$this->assertNull( get_post( $event_id ) );
 		$this->assertNull( get_post( $trash_id ) );

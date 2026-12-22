@@ -70,10 +70,13 @@ class Main {
 	 * @return void
 	 */
 	public static function boot(): void {
+		Access::init();
+		EventComments::init();
 		EventPostType::init();
 		EventEditor::init();
 		ItemRepository::init();
 		RestController::init();
+		Settings::init();
 	}
 
 	/**

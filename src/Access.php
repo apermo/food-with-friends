@@ -4,10 +4,37 @@ declare(strict_types=1);
 
 namespace Apermo\FoodWithFriends;
 
+use WP_Post;
+
 /**
  * Decides what a user may do with an event. All access rules of the plugin live here.
  */
 final class Access {
+
+	/**
+	 * Adds the hooks.
+	 *
+	 * @return void
+	 */
+	public static function init(): void {
+		add_filter( 'post_password_required', [ self::class, 'skip_password_for_organizer' ], 10, 2 );
+	}
+
+	/**
+	 * Lets the organizer open an event without entering the password they set.
+	 *
+	 * @param bool    $required Whether the password is required.
+	 * @param WP_Post $post     Post.
+	 *
+	 * @return bool
+	 */
+	public static function skip_password_for_organizer( bool $required, WP_Post $post ): bool {
+		if ( ! $required || $post->post_type !== EventPostType::NAME ) {
+			return $required;
+		}
+
+		return ! current_user_can( 'edit_post', $post->ID );
+	}
 
 	/**
 	 * Checks whether a user organizes an event.
@@ -30,11 +57,28 @@ final class Access {
 	 * @return bool
 	 */
 	public static function can_view( Event $event, int $user_id ): bool {
-		if ( $user_id === 0 || $event->post->post_status === 'trash' ) {
+		// The password is checked for the current visitor, WordPress stores it in a cookie.
+		if ( $event->post->post_status === 'trash' || post_password_required( $event->post ) ) {
 			return false;
 		}
 
-		return $event->post->post_status === 'publish' || self::is_organizer( $event, $user_id );
+		if ( $event->post->post_status !== 'publish' ) {
+			return self::is_organizer( $event, $user_id );
+		}
+
+		return $user_id > 0 || Settings::is_public_view_enabled();
+	}
+
+	/**
+	 * Checks whether a user may read and write comments. This always requires an account.
+	 *
+	 * @param Event $event   Event.
+	 * @param int   $user_id User ID, 0 for logged-out visitors.
+	 *
+	 * @return bool
+	 */
+	public static function can_comment( Event $event, int $user_id ): bool {
+		return $user_id > 0 && self::can_view( $event, $user_id );
 	}
 
 	/**

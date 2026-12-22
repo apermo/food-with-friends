@@ -51,6 +51,7 @@ class EventPostTypeTest extends WP_UnitTestCase {
 		$event_id = self::factory()->post->create( [ 'post_type' => EventPostType::NAME ] );
 		$post_id  = self::factory()->post->create();
 
+		wp_set_current_user( self::factory()->user->create() );
 		$this->assertTrue( comments_open( $event_id ) );
 		$this->assertFalse( comments_open( $post_id ) );
 	}
