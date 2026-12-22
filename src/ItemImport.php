@@ -118,32 +118,46 @@ JSON;
 		$offset  = \strcspn( $text, '{[' );
 
 		while ( $offset < $length ) {
-			$decoded = \json_decode( self::balanced_part( $text, $offset ), true );
+			$part    = self::balanced_part( $text, $offset );
+			$decoded = \json_decode( $part, true );
 
 			if ( \is_array( $decoded ) ) {
 				$entries = $decoded['items'] ?? $decoded;
-
-				// Brackets in the surrounding text, such as "[1]", are lists as well.
-				if (
-					\is_array( $entries )
-					&& isset( $entries[0] )
-					&& (
-						isset( $decoded['items'] )
-						|| \is_array( $entries[0] )
-					)
-				) {
-					return \array_values( $entries );
+				if ( self::is_item_list( $entries, isset( $decoded['items'] ) ) ) {
+					return $entries;
 				}
-				if ( isset( $decoded['items'] ) ) {
-					$message = __( 'The JSON contains no items.', 'food-with-friends' );
+				if ( ! \array_is_list( $decoded ) ) {
+					$message = __( 'The JSON contains no items in the expected format.', 'food-with-friends' );
 				}
+				$offset += \strlen( $part );
+			} elseif ( \preg_match( '/\G[{\[]\s*["{\[]/', $text, $matches, 0, $offset ) === 1 ) {
+				// Broken JSON. Lists within it may be readable, but would only be a part of the items.
+				break;
+			} else {
+				$offset++;
 			}
 
-			$offset++;
 			$offset += \strcspn( $text, '{[', $offset );
 		}
 
 		throw new InvalidInput( $message );
+	}
+
+	/**
+	 * Checks whether a decoded value is a list of items.
+	 *
+	 * @param mixed $entries    Decoded value.
+	 * @param bool  $is_labeled Whether it was found under "items". Other lists may be part of the text, e.g. "[1]".
+	 *
+	 * @return bool
+	 *
+	 * @phpstan-assert-if-true list<mixed> $entries
+	 */
+	private static function is_item_list( mixed $entries, bool $is_labeled ): bool {
+		return \is_array( $entries )
+			&& $entries !== []
+			&& \array_is_list( $entries )
+			&& ( $is_labeled || \is_array( $entries[0] ) );
 	}
 
 	/**

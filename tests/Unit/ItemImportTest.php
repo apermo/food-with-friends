@@ -29,6 +29,10 @@ class ItemImportTest extends TestCase {
 		yield 'no JSON' => [ 'Here is your list: cheese, onions', 'JSON' ];
 		yield 'cut off' => [ '{"items":[{"name":"Cheese"},{"na', 'JSON' ];
 		yield 'no items' => [ '{"items":[]}', 'no items' ];
+		yield 'grouped by category' => [ '{"Cheese":[{"name":"Gouda"}],"Sides":[{"name":"Onions"}]}', 'no items' ];
+		yield 'grouped in items' => [ '{"items":{"Cheese":[{"name":"Gouda"}],"Sides":[{"name":"Onions"}]}}', 'no items' ];
+		yield 'groups with trailing comma' => [ '{"Cheese":[{"name":"Gouda"}],"Sides":[{"name":"Onions"}],}', 'No valid JSON' ];
+		yield 'groups cut off' => [ '{"Cheese":[{"name":"Gouda"}],"Sides":[{"na', 'No valid JSON' ];
 		yield 'trailing comma' => [ '{"items":[{"name":"Cheese"},]}', 'No valid JSON' ];
 		yield 'cut off list' => [ '[{"name":"Cheese"},{"na', 'No valid JSON' ];
 		yield 'thousands separator' => [ '[{"name":"Cheese","amount":"1.000"}]', 'Entry 1 (Cheese):' ];
