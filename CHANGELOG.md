@@ -17,3 +17,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bulk import of items from AI-generated JSON, with a matching prompt and a preview
 - Events can be protected with a WordPress password, a setting lets logged-out visitors view events
 - Event page to plan the meal together, with a shopping list for the organizer
+- `readme.txt` for the WordPress.org plugin directory
