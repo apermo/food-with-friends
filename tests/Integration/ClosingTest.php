@@ -65,6 +65,21 @@ class ClosingTest extends RestTestCase {
 	}
 
 	/**
+	 * Verifies an event that is reopened early still closes at its closing time.
+	 *
+	 * @return void
+	 */
+	public function test_reopened_event_closes_at_closing_time(): void {
+		$closes_at = \time() + 3600;
+		update_post_meta( $this->event_id, Event::META_CLOSES_AT, $closes_at );
+		$this->event()->set_closed( true );
+		$this->event()->set_closed( false );
+
+		$this->assertFalse( $this->event()->is_closed() );
+		$this->assertTrue( $this->event()->is_closed( $closes_at ) );
+	}
+
+	/**
 	 * Verifies guests cannot close or reopen, and the value has to be a boolean.
 	 *
 	 * @return void

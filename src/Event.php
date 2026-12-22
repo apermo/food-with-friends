@@ -106,6 +106,12 @@ final class Event {
 	 * @return void
 	 */
 	public function set_closed( bool $closed ): void {
+		// Reopened before the closing time, the event still closes automatically.
+		if ( ! $closed && ( $this->closes_at() === 0 || $this->closes_at() > \time() ) ) {
+			delete_post_meta( $this->post->ID, self::META_CLOSED );
+			return;
+		}
+
 		update_post_meta( $this->post->ID, self::META_CLOSED, $closed ? '1' : '0' );
 	}
 
