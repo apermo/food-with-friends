@@ -82,6 +82,7 @@ final class EventComments {
 			return;
 		}
 
+		// phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- Part of the cache key, unlike changed SQL, and there are only a few events.
 		$query->query_vars['post__not_in'] = [
 			...wp_parse_id_list( $query->query_vars['post__not_in'] ?? [] ),
 			...self::hidden_event_ids(),
