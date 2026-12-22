@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Apermo\FoodWithFriends\Tests\Unit;
 
+use Apermo\FoodWithFriends\EventPostType;
 use Apermo\FoodWithFriends\Main;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
+use Mockery;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -79,32 +81,40 @@ class MainTest extends TestCase {
 	}
 
 	/**
-	 * Verifies activate can be called without error.
+	 * Verifies activation makes the event URLs available.
 	 *
 	 * @return void
 	 */
-	public function test_activate(): void {
+	public function test_activate_flushes_rewrite_rules(): void {
+		Functions\stubs( [ '__' => null ] );
+		Functions\expect( 'register_post_type' )->once()->with( EventPostType::NAME, Mockery::type( 'array' ) );
+		Functions\expect( 'flush_rewrite_rules' )->once();
+
 		Main::activate();
-		$this->assertTrue( true );
+		$this->addToAssertionCount( 2 );
 	}
 
 	/**
-	 * Verifies deactivate can be called without error.
+	 * Verifies deactivation removes the event URLs.
 	 *
 	 * @return void
 	 */
-	public function test_deactivate(): void {
+	public function test_deactivate_flushes_rewrite_rules(): void {
+		Functions\expect( 'unregister_post_type' )->once()->with( EventPostType::NAME );
+		Functions\expect( 'flush_rewrite_rules' )->once();
+
 		Main::deactivate();
-		$this->assertTrue( true );
+		$this->addToAssertionCount( 2 );
 	}
 
 	/**
-	 * Verifies boot can be called without error.
+	 * Verifies boot registers the post type.
 	 *
 	 * @return void
 	 */
-	public function test_boot(): void {
+	public function test_boot_registers_post_type(): void {
 		Main::boot();
-		$this->assertTrue( true );
+
+		$this->assertNotFalse( has_action( 'init', [ EventPostType::class, 'register' ] ) );
 	}
 }

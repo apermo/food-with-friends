@@ -32,6 +32,7 @@
             <property name="prefixes" type="array">
                 <element value="Apermo\FoodWithFriends"/>
                 <element value="food_with_friends"/>
+                <element value="food_friends"/>
             </property>
         </properties>
         <!-- Test bootstrap uses standard WP test globals, not plugin globals. -->

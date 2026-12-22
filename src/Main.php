@@ -48,7 +48,8 @@ class Main {
 	 * @return void
 	 */
 	public static function activate(): void {
-		// Activation logic.
+		EventPostType::register();
+		flush_rewrite_rules();
 	}
 
 	/**
@@ -57,7 +58,8 @@ class Main {
 	 * @return void
 	 */
 	public static function deactivate(): void {
-		// Deactivation logic.
+		unregister_post_type( EventPostType::NAME );
+		flush_rewrite_rules();
 	}
 
 	/**
@@ -66,6 +68,7 @@ class Main {
 	 * @return void
 	 */
 	public static function boot(): void {
-		// Feature registration.
+		EventPostType::init();
+		EventEditor::init();
 	}
 }
