@@ -15,7 +15,7 @@ function food_friends_uninstall_site(): void {
 			// The post types are not registered during uninstall, "any" would skip them.
 			'post_type'   => [ 'food_friends_item', 'food_friends_event' ],
 			'post_status' => [ 'publish', 'future', 'draft', 'pending', 'private', 'trash', 'auto-draft', 'inherit' ],
-			'numberposts' => -1,
+			'nopaging'    => true,
 			'fields'      => 'ids',
 		],
 	);

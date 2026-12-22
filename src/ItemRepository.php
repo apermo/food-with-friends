@@ -107,10 +107,10 @@ final class ItemRepository {
 
 			$item_ids = get_posts(
 				[
-					'post_type'   => self::POST_TYPE,
-					'author'      => $user_id,
-					'numberposts' => -1,
-					'fields'      => 'ids',
+					'post_type' => self::POST_TYPE,
+					'author'    => $user_id,
+					'nopaging'  => true,
+					'fields'    => 'ids',
 				],
 			);
 			foreach ( $item_ids as $item_id ) {
@@ -138,7 +138,7 @@ final class ItemRepository {
 			[
 				'post_type'   => self::POST_TYPE,
 				'post_parent' => $event_id,
-				'numberposts' => -1,
+				'nopaging'    => true,
 				'orderby'     => 'ID',
 				'order'       => 'ASC',
 			],
