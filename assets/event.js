@@ -19,7 +19,11 @@
 	let preview = null;
 	let busy = false;
 
-	const numberFormat = new Intl.NumberFormat( document.documentElement.lang || undefined, { maximumFractionDigits: 3 } );
+	const numberFormat = new Intl.NumberFormat( document.documentElement.lang || undefined, {
+		maximumFractionDigits: 3,
+		// "1.000" could be read as one, and guests would enter amounts the same way.
+		useGrouping: false,
+	} );
 
 	/**
 	 * Creates an element. Properties starting with "on" are event listeners, everything else is an attribute.
@@ -128,10 +132,16 @@
 	/**
 	 * Runs a task while the planner is locked against further input, shows its result and restores the focus.
 	 *
-	 * @param {Function} task    Asynchronous task.
-	 * @param {Object}   options Message on success, ID of the element to focus, and ID of the container to reset.
+	 * The IDs are passed explicitly, because Safari does not focus buttons on click.
+	 *
+	 * @param {Function} task            Asynchronous task.
+	 * @param {Object}   options         Options.
+	 * @param {string}   options.trigger ID of the control that started the task, gets the focus after an error.
+	 * @param {string}   options.focus   ID of the element to focus after success, defaults to the trigger.
+	 * @param {string}   options.message Message after success.
+	 * @param {string}   options.reset   ID of the container whose input is discarded after success.
 	 */
-	async function run( task, { message = '', focus = '', reset = '' } = {} ) {
+	async function run( task, { trigger, focus = trigger, message = '', reset = '' } ) {
 		if ( busy ) {
 			return;
 		}
@@ -139,27 +149,39 @@
 		app.setAttribute( 'aria-busy', 'true' );
 		status.textContent = '';
 		alert.textContent = '';
-		focus = focus || document.activeElement.id;
+
+		const origin = document.activeElement;
+		let target = focus;
+		// Whoever continues typing elsewhere in the meantime stays there.
+		const keepMovedFocus = () => {
+			const active = document.activeElement;
+			if ( active !== origin && active !== document.body && active.id ) {
+				target = active.id;
+			}
+		};
 
 		try {
 			await task();
+			keepMovedFocus();
 			render( reset );
 			status.textContent = message;
 		} catch ( error ) {
-			alert.textContent = errorMessage( error );
+			target = trigger;
+			keepMovedFocus();
 			// The page is outdated, e.g. because the event was closed or the item was deleted.
 			if ( error.status === 403 || error.status === 404 ) {
 				try {
 					state = await request( 'GET', `/events/${ eventId }/items` );
-					render();
 				} catch {
-					// The original error is already shown.
+					// The original error is shown below.
 				}
 			}
+			render();
+			alert.textContent = errorMessage( error );
 		} finally {
 			busy = false;
 			app.removeAttribute( 'aria-busy' );
-			( document.getElementById( focus ) || document.getElementById( 'food-friends-title' ) ).focus();
+			( document.getElementById( target ) || document.getElementById( 'food-friends-title' ) ).focus();
 		}
 	}
 
@@ -224,7 +246,7 @@
 			h( 'p', {}, h( 'strong', {}, text ) ),
 			event.is_organizer && button( label, {
 				id: 'food-friends-close',
-				onclick: () => change( 'PUT', `/events/${ eventId }/closed`, { closed: ! event.closed }, { message } ),
+				onclick: () => change( 'PUT', `/events/${ eventId }/closed`, { closed: ! event.closed }, { trigger: 'food-friends-close', message } ),
 			} ),
 			! event.can_participate && ! event.closed && h( 'p', {}, h( 'a', { href: loginUrl }, __( 'Log in to take part', 'food-with-friends' ) ) ),
 		);
@@ -300,6 +322,7 @@
 					id: `${ id }-want`,
 					'aria-pressed': String( item.i_want ),
 					onclick: () => change( item.i_want ? 'DELETE' : 'PUT', `/items/${ item.id }/want`, {}, {
+						trigger: `${ id }-want`,
 						message: item.i_want ? __( 'Request removed.', 'food-with-friends' ) : __( 'Request saved.', 'food-with-friends' ),
 					} ),
 				},
@@ -314,7 +337,7 @@
 						submitEvent.preventDefault();
 						change( 'PUT', `/items/${ item.id }/bring`, { amount: value( amountId ) }, {
 							message: __( 'Pledge saved.', 'food-with-friends' ),
-							focus: `${ id }-bring-button`,
+							trigger: `${ id }-bring-button`,
 							reset: `${ id }-bring`,
 						} );
 					},
@@ -332,8 +355,10 @@
 					{
 						type: 'button',
 						class: 'food-friends-toggle',
+						id: `${ id }-bring-remove`,
 						onclick: () => change( 'DELETE', `/items/${ item.id }/bring`, {}, {
 							message: __( 'Pledge removed.', 'food-with-friends' ),
+							trigger: `${ id }-bring-remove`,
 							focus: `${ id }-bring-button`,
 							reset: `${ id }-bring`,
 						} ),
@@ -386,20 +411,28 @@
 						submitEvent.preventDefault();
 						change( 'PUT', `/items/${ item.id }`, itemInput( id ), {
 							message: __( 'Item saved.', 'food-with-friends' ),
+							trigger: `${ id }-save`,
 							focus: `${ id }-summary`,
 							reset: `${ id }-edit`,
 						} );
 					},
 				},
 				itemFields( id, item ),
-				h( 'button', { type: 'submit', class: 'food-friends-button wp-element-button' }, __( 'Save', 'food-with-friends' ) ),
+				h(
+					'button',
+					{ type: 'submit', class: 'food-friends-button wp-element-button', id: `${ id }-save` },
+					__( 'Save', 'food-with-friends' ),
+					hidden( ': ' + item.name ),
+				),
 				' ',
-				button( __( 'Delete', 'food-with-friends' ), {
+				button( [ __( 'Delete', 'food-with-friends' ), hidden( ': ' + item.name ) ], {
+					id: `${ id }-delete`,
 					onclick: () => {
 						/* translators: %s: item name */
 						if ( window.confirm( sprintf( __( 'Delete "%s" from the list?', 'food-with-friends' ), item.name ) ) ) {
 							change( 'DELETE', `/items/${ item.id }`, {}, {
 								message: __( 'Item deleted.', 'food-with-friends' ),
+								trigger: `${ id }-delete`,
 								focus: 'food-friends-title',
 							} );
 						}
@@ -429,6 +462,7 @@
 						change( 'POST', `/events/${ eventId }/items`, body, {
 							/* translators: %s: item name */
 							message: sprintf( __( '"%s" is on the list.', 'food-with-friends' ), input.name ),
+							trigger: `${ prefix }-button`,
 							focus: `${ prefix }-name`,
 							reset: prefix,
 						} );
@@ -437,7 +471,7 @@
 				itemFields( prefix, { name: '', category: '', amount: null, unit: '' } ),
 				checkbox( __( 'I want this', 'food-with-friends' ), `${ prefix }-want`, ! event.is_organizer ),
 				checkbox( __( 'I bring this', 'food-with-friends' ), `${ prefix }-bring`, false ),
-				h( 'button', { type: 'submit', class: 'food-friends-button wp-element-button' }, __( 'Add to the list', 'food-with-friends' ) ),
+				h( 'button', { type: 'submit', class: 'food-friends-button wp-element-button', id: `${ prefix }-button` }, __( 'Add to the list', 'food-with-friends' ) ),
 			),
 		);
 	}
@@ -496,11 +530,11 @@
 							preview = null;
 							const { items } = await request( 'POST', `/events/${ eventId }/import/preview`, { json } );
 							preview = { json, items };
-						}, { focus: `${ prefix }-preview-title` } );
+						}, { trigger: `${ prefix }-check`, focus: `${ prefix }-preview-title` } );
 					},
 				},
 				field( __( '2. Paste the answer here', 'food-with-friends' ), `${ prefix }-json`, { rows: '8', required: true, spellcheck: 'false' } ),
-				h( 'button', { type: 'submit', class: 'food-friends-button wp-element-button' }, __( 'Check list', 'food-with-friends' ) ),
+				h( 'button', { type: 'submit', class: 'food-friends-button wp-element-button', id: `${ prefix }-check` }, __( 'Check list', 'food-with-friends' ) ),
 			),
 			preview && previewView( prefix ),
 		);
@@ -537,7 +571,7 @@
 							include_duplicates: Boolean( duplicates && duplicates.checked ),
 						} );
 						preview = null;
-					}, { message: __( 'The items are on the list.', 'food-with-friends' ), focus: 'food-friends-title', reset: prefix } );
+					}, { trigger: `${ prefix }-button`, message: __( 'The items are on the list.', 'food-with-friends' ), focus: 'food-friends-title', reset: prefix } );
 				},
 			} ),
 		);

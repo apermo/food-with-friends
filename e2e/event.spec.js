@@ -49,6 +49,16 @@ test.describe('Planning a raclette', () => {
         await organizer.getByLabel('2. Paste the answer').fill(AI_ANSWER);
         await organizer.getByRole('button', { name: 'Check list' }).click();
         await expect(organizer.getByRole('heading', { name: '3. Import 3 new items' })).toBeFocused();
+
+        // A failed check removes the earlier preview, otherwise its button would import the old list.
+        await organizer.getByLabel('2. Paste the answer').fill('{"items":[]}');
+        await organizer.getByRole('button', { name: 'Check list' }).click();
+        await expect(organizer.getByRole('alert')).toContainText('no items');
+        await expect(organizer.getByRole('button', { name: 'Import', exact: true })).toHaveCount(0);
+        await expect(organizer.getByRole('button', { name: 'Check list' })).toBeFocused();
+
+        await organizer.getByLabel('2. Paste the answer').fill(AI_ANSWER);
+        await organizer.getByRole('button', { name: 'Check list' }).click();
         await organizer.getByRole('button', { name: 'Import', exact: true }).click();
         await expect(item(organizer, 'Raclette cheese')).toContainText('800 g of 800 g missing');
         await expect(shoppingList(organizer)).toContainText('1.5 kg Potatoes');
@@ -116,13 +126,46 @@ test.describe('Planning a raclette', () => {
         const mushrooms = item(ben, 'Mushrooms & more');
         await mushrooms.getByText('Edit').click();
         await mushrooms.getByLabel('What?').fill('Mushrooms');
-        await mushrooms.getByRole('button', { name: 'Save' }).click();
+        await mushrooms.getByLabel('Needed amount').fill('1000');
+        await mushrooms.getByRole('button', { name: /^Save.*Mushrooms & more/ }).click();
+        await expect(item(ben, 'Mushrooms')).toContainText('1000 of 1000 missing');
         await expect(item(ben, 'Mushrooms')).toBeVisible();
 
         ben.once('dialog', (dialog) => dialog.accept());
         await item(ben, 'Mushrooms').getByText('Edit').click();
         await item(ben, 'Mushrooms').getByRole('button', { name: 'Delete' }).click();
         await expect(item(ben, 'Mushrooms')).toHaveCount(0);
+    });
+
+    test('focus stays where the guest continues typing', async () => {
+        await ben.route('**/want*', async (route) => {
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            await route.continue();
+        });
+        await item(ben, 'Raclette cheese').getByRole('button', { name: 'I want this' }).click();
+        await ben.getByLabel('What?').last().fill('Pears');
+        await expect(item(ben, 'Raclette cheese')).toContainText('Wanted by: Ben');
+        await expect(ben.getByLabel('What?').last()).toBeFocused();
+        await expect(ben.getByLabel('What?').last()).toHaveValue('Pears');
+        await ben.unroute('**/want*');
+    });
+
+    test('markup in the response is shown as text', async () => {
+        const markup = '<img src=x onerror="window.hacked = true">';
+        await ben.route('**/want*', async (route) => {
+            const response = await route.fetch();
+            const state = await response.json();
+            state.items.forEach((entry) => {
+                Object.assign(entry, { name: markup, category: markup, unit: markup });
+                entry.wants.forEach((user) => Object.assign(user, { name: markup }));
+            });
+            await route.fulfill({ response, json: state });
+        });
+        await item(ben, 'Pineapple').getByRole('button', { name: 'I want this' }).click();
+        await expect(ben.locator('.food-friends-name strong').first()).toHaveText(markup);
+        await expect(ben.locator('#food-friends img')).toHaveCount(0);
+        expect(await ben.evaluate(() => window.hacked)).toBeUndefined();
+        await ben.unroute('**/want*');
     });
 
     test('guests write comments', async () => {
