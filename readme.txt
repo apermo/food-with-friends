@@ -31,7 +31,7 @@ Guests need an account on the site, the role Subscriber is enough.
 
 == External services ==
 
-The plugin loads its translations from https://translate.chrdm.de, a translation server run by the author of the plugin. WordPress requests the list of available translations when it checks for updates, and downloads the translations for the languages installed on your site. As with every request WordPress sends, the server receives the IP address of your site, its URL and the WordPress version. No data about events, items or users is sent.
+The plugin loads its translations from https://translate.chrdm.de, a translation server run by the author of the plugin. WordPress requests the list of available translations when it checks for updates, and downloads the translations for the languages installed on your site from https://christoph-daum.de, which is run by the same author. As with every request WordPress sends, the servers receive the IP address of your site, its URL and the WordPress version. No data about events, items or users is sent.
 
 == Changelog ==
 
