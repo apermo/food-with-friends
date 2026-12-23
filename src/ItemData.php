@@ -67,8 +67,8 @@ final class ItemData {
 			return null;
 		}
 
-		// "1.000" and "1,250" are one or one thousand, depending on the language. Nobody writes the last zero of a fraction.
-		if ( \is_string( $value ) && \preg_match( '/[.,]\d\d0$/', \trim( $value ) ) === 1 ) {
+		// "1.000" and "1,250" are one or one thousand, depending on the language. "0.500" can only be a fraction.
+		if ( \is_string( $value ) && \preg_match( '/^(?!0*[.,]).*[.,]\d\d0$/', \trim( $value ) ) === 1 ) {
 			throw new InvalidInput( __( 'Please write the amount without thousands separators.', 'food-with-friends' ) );
 		}
 

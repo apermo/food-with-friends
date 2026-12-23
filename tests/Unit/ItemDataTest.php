@@ -45,6 +45,7 @@ class ItemDataTest extends TestCase {
 		yield 'one thousand in English' => [ '1,000' ];
 		yield 'one thousand in German' => [ '1.000' ];
 		yield 'ambiguous' => [ '1.250' ];
+		yield 'ambiguous with zero before separator' => [ '10.500' ];
 		yield 'boolean' => [ true ];
 	}
 
@@ -129,6 +130,9 @@ class ItemDataTest extends TestCase {
 		$this->assertSame( 1.25, ItemData::parse_amount( '1.25' ) );
 		$this->assertSame( 1.125, ItemData::parse_amount( '1.125' ) );
 		$this->assertSame( 1000.0, ItemData::parse_amount( '1000' ) );
+		$this->assertSame( 0.5, ItemData::parse_amount( '0.500' ) );
+		$this->assertSame( 0.5, ItemData::parse_amount( '0,500' ) );
+		$this->assertSame( 0.01, ItemData::parse_amount( '0.010' ) );
 		$this->assertSame( 0.333, ItemData::parse_amount( 0.33333 ) );
 	}
 
