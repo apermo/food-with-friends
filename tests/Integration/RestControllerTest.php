@@ -30,6 +30,7 @@ class RestControllerTest extends RestTestCase {
 		$this->assertSame( [ $this->guest ], \array_column( $item['wants'], 'id' ) );
 		$this->assertSame( get_userdata( $this->other_guest )->display_name, $item['brings'][0]['name'] );
 		$this->assertSame( 200.0, $item['brings'][0]['amount'] );
+		$this->assertSame( 200.0, $item['brings'][0]['share'] );
 		$this->assertTrue( $item['i_want'] );
 		$this->assertFalse( $item['i_bring'] );
 		$this->assertFalse( $item['can_edit'] );

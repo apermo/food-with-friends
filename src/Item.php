@@ -48,6 +48,22 @@ final class Item {
 	}
 
 	/**
+	 * Returns the amount a user brings. A pledge without an amount stands for everything others do not bring.
+	 *
+	 * @param int $user_id ID of a user who brings the item.
+	 *
+	 * @return float|null Null if neither the pledge nor the item has an amount.
+	 */
+	public function share( int $user_id ): ?float {
+		$pledged = $this->brings[ $user_id ] ?? null;
+		if ( $pledged !== null || $this->data->amount === null ) {
+			return $pledged;
+		}
+
+		return \max( 0.0, \round( $this->data->amount - \array_sum( $this->brings ), 3 ) );
+	}
+
+	/**
 	 * Checks whether nothing has to be bought.
 	 *
 	 * @return bool

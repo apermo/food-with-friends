@@ -89,6 +89,39 @@ test.describe('Planning a raclette', () => {
         await item(anna, 'Raclette cheese').getByRole('button', { name: 'I bring it' }).click();
         await expect(item(anna, 'Raclette cheese')).toContainText('600 g of 800 g missing');
         await expect(item(anna, 'Raclette cheese')).toContainText('Brought by: Anna (200 g)');
+
+        const list = anna.getByRole('region', { name: 'Your shopping list' });
+        await expect(list.getByRole('listitem')).toHaveText(['200 g Raclette cheese', 'Shrimps']);
+    });
+
+    test('a pledge without an amount stands for everything that is missing', async () => {
+        await ben.goto(url);
+        const list = ben.getByRole('region', { name: 'Your shopping list' });
+        await expect(list).toHaveCount(0);
+
+        const potatoes = item(ben, 'Potatoes');
+        await potatoes.getByRole('button', { name: 'I bring it' }).click();
+        await expect(potatoes).toContainText('1.5 kg, covered');
+        await expect(potatoes).toContainText('Brought by: Ben (all, 1.5 kg)');
+
+        const cheese = item(ben, 'Raclette cheese');
+        await cheese.getByRole('button', { name: 'I bring it' }).click();
+        await expect(cheese).toContainText('Anna (200 g), Ben (the rest, 600 g)');
+        await expect(list.getByRole('listitem')).toHaveText(['600 g Raclette cheese', '1.5 kg Potatoes']);
+
+        // Two pledges for everything must not read as twice the amount.
+        await anna.reload();
+        await item(anna, 'Potatoes').getByRole('button', { name: 'I bring it' }).click();
+        await expect(item(anna, 'Potatoes')).toContainText(/Brought by: .*Ben \(all, shared\)/);
+        await expect(item(anna, 'Potatoes')).toContainText('Anna (all, shared)');
+        await expect(anna.getByRole('region', { name: 'Your shopping list' })).toContainText('1.5 kg Potatoes (together with Ben)');
+        await item(anna, 'Potatoes').getByRole('button', { name: 'I do not bring it' }).click();
+        await expect(item(anna, 'Potatoes')).toContainText('Brought by: Ben (all, 1.5 kg)');
+
+        await potatoes.getByRole('button', { name: 'I do not bring it' }).click();
+        await expect(potatoes).toContainText('1.5 kg of 1.5 kg missing');
+        await cheese.getByRole('button', { name: 'I do not bring it' }).click();
+        await expect(list).toHaveCount(0);
     });
 
     test('another guest joins a request and changes a pledge', async () => {
@@ -201,6 +234,37 @@ test.describe('Planning a raclette', () => {
         await context.close();
     });
 
+    test('pledges of the organizer are on the general shopping list', async () => {
+        const list = shoppingList(organizer);
+        const cheese = item(organizer, 'Raclette cheese');
+        await cheese.getByLabel('Amount in g').fill('100');
+        await cheese.getByRole('button', { name: 'I bring it' }).click();
+        await expect(cheese).toContainText('500 g of 800 g missing');
+        // 500 g nobody brings and the 100 g of the organizer.
+        await expect(list.getByRole('listitem').filter({ hasText: 'Raclette cheese' })).toHaveText(['600 g Raclette cheese', 'Raclette cheese: Anna (200 g)']);
+        await expect(organizer.getByRole('region', { name: 'Your shopping list' })).toHaveCount(0);
+
+        // Without an amount it is the rest, and nothing to buy once others bring everything.
+        await cheese.getByLabel('Amount in g (empty for the rest)').fill('');
+        await cheese.getByRole('button', { name: 'Update' }).click();
+        await expect(cheese).toContainText('admin (the rest, 600 g)');
+        await expect(list.getByRole('listitem').filter({ hasText: '600 g Raclette cheese' })).toBeVisible();
+        await item(anna, 'Raclette cheese').getByLabel('Amount in g').fill('800');
+        await item(anna, 'Raclette cheese').getByRole('button', { name: 'Update' }).click();
+        await expect(item(anna, 'Raclette cheese')).toContainText('Anna (800 g)');
+        await organizer.reload();
+        await expect(list.getByRole('listitem').filter({ hasText: 'Raclette cheese' })).toHaveText(['Raclette cheese: Anna (800 g)']);
+        await item(anna, 'Raclette cheese').getByLabel('Amount in g').fill('200');
+        await item(anna, 'Raclette cheese').getByRole('button', { name: 'Update' }).click();
+        await expect(item(anna, 'Raclette cheese')).toContainText('Anna (200 g)');
+        await organizer.reload();
+
+        const pineapple = item(organizer, 'Pineapple');
+        await pineapple.getByRole('button', { name: 'I bring it' }).click();
+        await expect(pineapple).toContainText('Covered');
+        await expect(list.getByRole('listitem').filter({ hasText: 'Pineapple' })).toHaveText(['Pineapple']);
+    });
+
     test('organizer closes the event and gets the shopping list', async () => {
         await expect(shoppingList(organizer)).toContainText('Not final yet');
         await organizer.getByRole('button', { name: 'Close now' }).click();
@@ -211,13 +275,14 @@ test.describe('Planning a raclette', () => {
         await expect(list.getByRole('listitem').filter({ hasText: '600 g Raclette cheese' })).toBeVisible();
         await expect(list.getByRole('listitem').filter({ hasText: '1.5 kg Potatoes' })).toBeVisible();
         await expect(list.getByRole('listitem').filter({ hasText: 'Pineapple' })).toBeVisible();
-        await expect(list.getByRole('listitem').filter({ hasText: 'Shrimps' })).toHaveText('Shrimps: Anna');
+        await expect(list.getByRole('listitem').filter({ hasText: 'Shrimps' })).toHaveText('Shrimps: Anna (all)');
 
         // Anna still has the open form on the screen, the server has to refuse it.
         await item(anna, 'Pineapple').getByRole('button', { name: 'I want this' }).click();
         await expect(anna.getByRole('alert')).toHaveText('Requests and pledges are closed.');
         await expect(anna.getByRole('button', { name: 'I want this' })).toHaveCount(0);
         await expect(anna.getByRole('button', { name: 'Add to the list' })).toHaveCount(0);
+        await expect(anna.getByRole('region', { name: 'Your shopping list' })).toContainText('200 g Raclette cheese');
 
         await organizer.getByRole('button', { name: 'Reopen' }).click();
         await expect(organizer.getByRole('status')).toHaveText('Requests and pledges are open again.');

@@ -223,7 +223,7 @@
 			closingSection( event ),
 			listSection( event, items ),
 			event.can_participate && addSection( event, items ),
-			event.is_organizer && items.length > 0 && shoppingSection( event, items ),
+			items.length > 0 && shoppingSection( event, items ),
 			event.is_organizer && importSection( event ),
 		].filter( Boolean );
 	}
@@ -285,15 +285,42 @@
 		);
 	}
 
-	function bringers( item ) {
-		return item.brings
-			.map( ( user ) => ( user.amount === null ? user.name : `${ user.name } (${ formatAmount( user.amount, item.unit ) })` ) )
-			.join( ', ' );
+	function myPledge( item ) {
+		return item.brings.find( ( user ) => user.id === state.event.user_id );
+	}
+
+	/**
+	 * Checks whether others already bring a part of the needed amount.
+	 */
+	function isPartlyPledged( item, userId ) {
+		return item.amount !== null && item.brings.some( ( user ) => user.id !== userId && user.amount !== null );
+	}
+
+	/**
+	 * Describes the pledged amount. A pledge without an amount stands for everything others do not bring.
+	 */
+	function pledgeText( item, user ) {
+		if ( user.amount !== null ) {
+			return formatAmount( user.amount, item.unit );
+		}
+		const text = isPartlyPledged( item, user.id ) ? __( 'the rest', 'food-with-friends' ) : __( 'all', 'food-with-friends' );
+		// The amount next to each name would read as if everyone brought all of it.
+		if ( item.brings.filter( ( other ) => other.amount === null ).length > 1 ) {
+			return `${ text }, ${ __( 'shared', 'food-with-friends' ) }`;
+		}
+		return user.share ? `${ text }, ${ formatAmount( user.share, item.unit ) }` : text;
+	}
+
+	function bringers( item, users = item.brings ) {
+		return users.map( ( user ) => `${ user.name } (${ pledgeText( item, user ) })` ).join( ', ' );
 	}
 
 	function needText( item ) {
 		if ( item.covered ) {
-			return __( 'Covered', 'food-with-friends' );
+			return item.amount === null
+				? __( 'Covered', 'food-with-friends' )
+				/* translators: %s: needed amount */
+				: sprintf( __( '%s, covered', 'food-with-friends' ), formatAmount( item.amount, item.unit ) );
 		}
 		if ( item.amount === null ) {
 			return __( 'Nobody brings it yet', 'food-with-friends' );
@@ -303,12 +330,15 @@
 	}
 
 	function responseControls( item, id ) {
-		const mine = item.brings.find( ( user ) => user.id === state.event.user_id );
+		const mine = myPledge( item );
 		const amountId = `${ id }-amount`;
-		const amountLabel = item.unit
+		const amountName = item.unit
 			/* translators: %s: unit */
-			? sprintf( __( 'Amount in %s (optional)', 'food-with-friends' ), item.unit )
-			: __( 'Amount (optional)', 'food-with-friends' );
+			? sprintf( __( 'Amount in %s', 'food-with-friends' ), item.unit )
+			: __( 'Amount', 'food-with-friends' );
+		const amountHint = isPartlyPledged( item, state.event.user_id )
+			? __( '(empty for the rest)', 'food-with-friends' )
+			: __( '(empty for all)', 'food-with-friends' );
 		const context = hidden( ': ' + item.name );
 
 		return h(
@@ -342,7 +372,7 @@
 						} );
 					},
 				},
-				h( 'label', { for: amountId }, amountLabel, context.cloneNode( true ) ),
+				h( 'label', { for: amountId }, `${ amountName } ${ amountHint }`, context.cloneNode( true ) ),
 				h( 'input', { type: 'text', inputmode: 'decimal', size: '6', id: amountId, value: mine && mine.amount !== null ? String( mine.amount ) : '' } ),
 				h(
 					'button',
@@ -476,16 +506,58 @@
 		);
 	}
 
+	/**
+	 * Describes what the current user has to buy of an item.
+	 *
+	 * The organizer also buys what nobody brings.
+	 */
+	function shoppingLine( event, item ) {
+		const mine = myPledge( item );
+		const missing = event.is_organizer ? item.missing : 0;
+		let amount = mine ? mine.share : null;
+		if ( item.amount !== null ) {
+			amount = missing + ( mine ? mine.share : 0 );
+		}
+
+		if ( amount === 0 ) {
+			/* translators: %s: item name */
+			return sprintf( __( '%s (others already bring everything)', 'food-with-friends' ), item.name );
+		}
+
+		const line = withAmount( item.name, amount, item.unit );
+		const partners = mine && mine.amount === null ? item.brings.filter( ( user ) => user.amount === null && user.id !== mine.id ) : [];
+		return partners.length === 0
+			? line
+			/* translators: 1: item with amount, 2: names */
+			: sprintf( __( '%1$s (together with %2$s)', 'food-with-friends' ), line, partners.map( ( user ) => user.name ).join( ', ' ) );
+	}
+
+	/**
+	 * Renders the general shopping list for the organizer, and the list of their own pledges for everyone else.
+	 */
 	function shoppingSection( event, items ) {
-		const groups = byCategory( items.filter( ( item ) => ! item.covered ) );
-		const pledged = items.filter( ( item ) => item.brings.length > 0 );
-		const line = ( item ) => withAmount( item.name, item.missing, item.unit );
+		const isListed = ( item ) => {
+			const mine = myPledge( item );
+			return event.is_organizer ? ! item.covered || ( mine && mine.share !== 0 ) : mine;
+		};
+		const groups = byCategory( items.filter( isListed ) );
+		if ( ! event.is_organizer && groups.length === 0 ) {
+			return null;
+		}
+
+		const line = ( item ) => shoppingLine( event, item );
 		const text = groups.map( ( group ) => [ group.title, ...group.items.map( ( item ) => '- ' + line( item ) ) ].join( '\n' ) ).join( '\n\n' );
+		const others = ( item ) => item.brings.filter( ( user ) => user.id !== event.user_id );
+		const pledged = event.is_organizer ? items.filter( ( item ) => others( item ).length > 0 ) : [];
 
 		return h(
 			'section',
 			{ 'aria-labelledby': 'food-friends-shopping-title', class: 'food-friends-shopping' },
-			h( 'h2', { id: 'food-friends-shopping-title' }, __( 'Shopping list', 'food-with-friends' ) ),
+			h(
+				'h2',
+				{ id: 'food-friends-shopping-title' },
+				event.is_organizer ? __( 'Shopping list', 'food-with-friends' ) : __( 'Your shopping list', 'food-with-friends' ),
+			),
 			! event.closed && h( 'p', {}, h( 'strong', {}, __( 'Not final yet: requests and pledges are still open.', 'food-with-friends' ) ) ),
 			groups.length === 0 && h( 'p', {}, __( 'Nothing left to buy.', 'food-with-friends' ) ),
 			groups.map( ( group ) => [
@@ -494,8 +566,8 @@
 			] ),
 			groups.length > 0 && button( __( 'Copy as text', 'food-with-friends' ), { id: 'food-friends-copy-list', onclick: () => copy( text ) } ),
 			pledged.length > 0 && [
-				h( 'h3', {}, __( 'Guests bring', 'food-with-friends' ) ),
-				h( 'ul', {}, pledged.map( ( item ) => h( 'li', {}, `${ item.name }: ${ bringers( item ) }` ) ) ),
+				h( 'h3', {}, __( 'Others bring', 'food-with-friends' ) ),
+				h( 'ul', {}, pledged.map( ( item ) => h( 'li', {}, `${ item.name }: ${ bringers( item, others( item ) ) }` ) ) ),
 			],
 		);
 	}

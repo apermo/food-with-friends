@@ -12,10 +12,11 @@ they will bring, the organizer closes the event and gets a shopping list with ev
    description is shown above the list.
 2. Open the event page. Fill the list yourself or use **Import a list from an AI**.
 3. Send the link to your guests. They need an account on the site, the role *Subscriber* is enough.
-4. Guests add what they want, join requests of others and pledge what they bring. A pledge without an amount means "I
-   take care of it". They can write anything else as a comment.
+4. Guests add what they want, join requests of others and pledge what they bring. A pledge without an amount stands
+   for everything that others do not bring. They can write anything else as a comment.
 5. Requests and pledges close at the closing time or when you press **Close now**. You can still correct the list.
-6. The **Shopping list** at the end of the page shows what is left to buy. Only you see it.
+6. The **Shopping list** at the end of the page shows what is left to buy, including what you bring yourself. Only you
+   see it. Guests get their own list with everything they bring.
 
 Everyone who can edit the event is an organizer: its author, editors and administrators.
 

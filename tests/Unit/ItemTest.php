@@ -63,6 +63,36 @@ class ItemTest extends TestCase {
 	}
 
 	/**
+	 * Verifies a pledge without an amount stands for everything others do not bring.
+	 *
+	 * @return void
+	 */
+	public function test_share_of_pledge_without_amount(): void {
+		$this->assertSame( 800.0, $this->item( 800.0, [ 1 => null ] )->share( 1 ) );
+
+		$shared = $this->item(
+			800.0,
+			[
+				1 => null,
+				2 => 200.0,
+			],
+		);
+		$this->assertSame( 600.0, $shared->share( 1 ) );
+		$this->assertSame( 200.0, $shared->share( 2 ) );
+
+		$surplus = $this->item(
+			800.0,
+			[
+				1 => null,
+				2 => 900.0,
+			],
+		);
+		$this->assertSame( 0.0, $surplus->share( 1 ) );
+		$this->assertNull( $this->item( null, [ 1 => null ] )->share( 1 ) );
+		$this->assertSame( 200.0, $this->item( null, [ 1 => 200.0 ] )->share( 1 ) );
+	}
+
+	/**
 	 * Verifies an item without a needed amount is covered as soon as someone brings it.
 	 *
 	 * @return void

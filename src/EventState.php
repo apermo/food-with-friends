@@ -59,6 +59,7 @@ final class EventState {
 			$brings[] = [
 				...self::user( $bringing_id ),
 				'amount' => $amount,
+				'share'  => $item->share( $bringing_id ),
 			];
 		}
 
