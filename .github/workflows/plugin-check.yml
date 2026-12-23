@@ -12,8 +12,8 @@ permissions:
 
 jobs:
     plugin-check:
-        # Skip on the template repo itself — placeholders, hidden files, and the
-        # dual plugin/theme layout all violate directory policy. Derived projects
-        # (different repo slug) will run it normally.
-        if: github.repository != 'apermo/template-wordpress'
         uses: apermo/reusable-workflows/.github/workflows/reusable-plugin-check.yml@main
+        with:
+            # Development files that .gitattributes keeps out of the package.
+            exclude-directories: '.ddev,.github,.husky,e2e,tests,node_modules,vendor'
+            exclude-files: '.editorconfig,.gitattributes,.gitignore,.lintstagedrc.js,.wp-env.json,CLAUDE.md,phpcs.xml.dist,phpstan.neon.dist,phpunit.xml.dist,wp-tests-config.php.dist'

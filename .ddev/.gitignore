@@ -11,6 +11,20 @@ sequelpro.spf
 mutagen/
 xhprof/
 
+addon-metadata/
+apache/
+db-build/
+homeadditions/
+mysql/
+nginx_full/
+php/
+providers/
+share-providers/
+traefik/
+web-entrypoint.d/
+web-build/*
+!web-build/Dockerfile.wp-cli
+
 # Addon files (managed by ddev add-on)
 commands/
 orchestrate/

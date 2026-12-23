@@ -1,19 +1,20 @@
 <?php
 /*
- * Plugin Name: Plugin_Name
- * Description: A WordPress plugin.
+ * Plugin Name: Food with Friends
+ * Description: Plan a meal with friends: collect requests and pledges, then get the shopping list.
  * Version:     0.1.0
  * Author:      Christoph Daum
  * Author URI:  https://apermo.de
  * License:     GPL-2.0-or-later
- * Text Domain: plugin-name
+ * Text Domain: food-with-friends
+ * Domain Path: /languages
  * Requires at least: 6.4
  * Requires PHP: 8.1
  */
 
 declare(strict_types=1);
 
-namespace Plugin_Name;
+namespace Apermo\FoodWithFriends;
 
 \defined( 'ABSPATH' ) || exit();
 
@@ -32,7 +33,7 @@ if ( ! \class_exists( Main::class ) ) {
 				wp_kses(
 					\sprintf(
 						/* translators: %s: composer install command */
-						__( 'Please run %s to install the required dependencies.', 'plugin-name' ),
+						__( 'Please run %s to install the required dependencies.', 'food-with-friends' ),
 						'<code>composer install</code>',
 					),
 					[ 'code' => [] ],

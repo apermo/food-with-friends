@@ -2,14 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Plugin_Name\Tests\Unit;
+namespace Apermo\FoodWithFriends\Tests\Unit;
 
-// phpcs:disable SlevomatCodingStandard.Namespaces.AlphabeticallySortedUses.IncorrectlyOrderedUses -- The Plugin_Name\* import gets rewritten by setup.sh; final alphabetical position depends on the chosen namespace.
-
+use Apermo\FoodWithFriends\EventPostType;
+use Apermo\FoodWithFriends\Main;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
-use Plugin_Name\Main;
 
 /**
  * Tests for the Main class.
@@ -81,35 +80,37 @@ class MainTest extends TestCase {
 	}
 
 	/**
-	 * Verifies activate can be called without error.
+	 * Verifies activation lets WordPress rebuild the URLs.
 	 *
 	 * @return void
 	 */
-	public function test_activate(): void {
-		Main::activate();
-		$this->assertTrue( true );
+	public function test_activate_resets_rewrite_rules(): void {
+		Functions\expect( 'delete_option' )->once()->with( 'rewrite_rules' );
+
+		Main::activate( false );
+		$this->addToAssertionCount( 1 );
 	}
 
 	/**
-	 * Verifies deactivate can be called without error.
+	 * Verifies deactivation lets WordPress rebuild the URLs without events.
 	 *
 	 * @return void
 	 */
-	public function test_deactivate(): void {
-		Main::deactivate();
-		$this->assertTrue( true );
+	public function test_deactivate_resets_rewrite_rules(): void {
+		Functions\expect( 'delete_option' )->once()->with( 'rewrite_rules' );
+
+		Main::deactivate( false );
+		$this->addToAssertionCount( 1 );
 	}
 
 	/**
-	 * Verifies boot can be called without error.
+	 * Verifies boot registers the post type.
 	 *
 	 * @return void
 	 */
-	public function test_boot(): void {
-		// OPT-IN: confirm-deactivate — delete this stub if you declined the example.
-		Functions\stubs( [ 'is_admin' => false ] );
-
+	public function test_boot_registers_post_type(): void {
 		Main::boot();
-		$this->assertTrue( true );
+
+		$this->assertNotFalse( has_action( 'init', [ EventPostType::class, 'register' ] ) );
 	}
 }

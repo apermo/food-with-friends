@@ -1,0 +1,4 @@
+# DDEV only ships WP-CLI for projects of type "wordpress"; this one is "php" to keep WordPress in a subdirectory.
+ADD https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar /usr/local/bin/wp
+ADD https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar.sha512 /tmp/wp-cli.sha512
+RUN echo "$(cat /tmp/wp-cli.sha512)  /usr/local/bin/wp" | sha512sum -c - && chmod 755 /usr/local/bin/wp && rm /tmp/wp-cli.sha512
