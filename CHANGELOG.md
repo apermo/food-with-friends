@@ -19,4 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Event page to plan the meal together, with a shopping list for the organizer
 - Personal shopping list for each guest, pledges of the organizer are part of the general list
 - Pledges without an amount stand for everything others do not bring
+- Translations are delivered from `translate.chrdm.de` with the Traduttore Registry
+- `composer make-pot` to generate the translation template
 - `readme.txt` for the WordPress.org plugin directory

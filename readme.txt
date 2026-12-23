@@ -18,7 +18,7 @@ Plan a meal together, for example a raclette. Guests say what they would like to
 * Guests add items, join requests of others and pledge amounts
 * Requests and pledges close automatically or manually
 * Shopping list for the organizer, and one for each guest with everything they bring
-* Import of item lists created by an AI of your choice, the plugin itself does not contact any service
+* Import of item lists created by an AI of your choice, the plugin itself does not contact any AI service
 * Optional password per event, optional read-only access without login
 
 Guests need an account on the site, the role Subscriber is enough.
@@ -28,6 +28,10 @@ Guests need an account on the site, the role Subscriber is enough.
 1. Upload the plugin files to `/wp-content/plugins/food-with-friends/`
 2. Activate the plugin through the "Plugins" screen in WordPress
 3. Create an event under "Food events"
+
+== External services ==
+
+The plugin loads its translations from https://translate.chrdm.de, a translation server run by the author of the plugin. WordPress requests the list of available translations when it checks for updates, and downloads the translations for the languages installed on your site. As with every request WordPress sends, the server receives the IP address of your site, its URL and the WordPress version. No data about events, items or users is sent.
 
 == Changelog ==
 

@@ -75,6 +75,7 @@ class Main {
 		EventPage::init();
 		EventPostType::init();
 		EventEditor::init();
+		I18n::init();
 		ItemRepository::init();
 		RestController::init();
 		Settings::init();

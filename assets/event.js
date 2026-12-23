@@ -232,8 +232,7 @@
 		let text = __( 'Requests and pledges are closed.', 'food-with-friends' );
 		if ( ! event.closed ) {
 			text = event.closes_at
-				/* translators: %s: date and time */
-				? sprintf( __( 'Requests and pledges are open until %s.', 'food-with-friends' ), event.closes_at )
+				? sprintf( /* translators: %s: date and time */ __( 'Requests and pledges are open until %s.', 'food-with-friends' ), event.closes_at )
 				: __( 'Requests and pledges are open.', 'food-with-friends' );
 		}
 
@@ -319,8 +318,7 @@
 		if ( item.covered ) {
 			return item.amount === null
 				? __( 'Covered', 'food-with-friends' )
-				/* translators: %s: needed amount */
-				: sprintf( __( '%s, covered', 'food-with-friends' ), formatAmount( item.amount, item.unit ) );
+				: sprintf( /* translators: %s: needed amount */ __( '%s, covered', 'food-with-friends' ), formatAmount( item.amount, item.unit ) );
 		}
 		if ( item.amount === null ) {
 			return __( 'Nobody brings it yet', 'food-with-friends' );
@@ -333,8 +331,7 @@
 		const mine = myPledge( item );
 		const amountId = `${ id }-amount`;
 		const amountName = item.unit
-			/* translators: %s: unit */
-			? sprintf( __( 'Amount in %s', 'food-with-friends' ), item.unit )
+			? sprintf( /* translators: %s: unit */ __( 'Amount in %s', 'food-with-friends' ), item.unit )
 			: __( 'Amount', 'food-with-friends' );
 		const amountHint = isPartlyPledged( item, state.event.user_id )
 			? __( '(empty for the rest)', 'food-with-friends' )
@@ -528,8 +525,7 @@
 		const partners = mine && mine.amount === null ? item.brings.filter( ( user ) => user.amount === null && user.id !== mine.id ) : [];
 		return partners.length === 0
 			? line
-			/* translators: 1: item with amount, 2: names */
-			: sprintf( __( '%1$s (together with %2$s)', 'food-with-friends' ), line, partners.map( ( user ) => user.name ).join( ', ' ) );
+			: sprintf( /* translators: 1: item with amount, 2: names */ __( '%1$s (together with %2$s)', 'food-with-friends' ), line, partners.map( ( user ) => user.name ).join( ', ' ) );
 	}
 
 	/**

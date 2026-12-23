@@ -31,6 +31,13 @@ organizer closes the event and gets a shopping list. Scope and decisions live in
   (WCAG 2.1 AA defaults). Sample `e2e/a11y.spec.js` ships as `test.skip` —
   unskip once the project has a surface worth auditing.
 
+### Translations
+
+`src/I18n.php` registers the plugin with the Traduttore Registry, translations come from the GlotPress server at
+`translate.chrdm.de`. The server extracts the strings after each push, `languages/` stays empty in the repository.
+Setup of the server: `docs/translations.md` in `apermo/chrdm.de`. If the plugin is published on WordPress.org, use
+translate.wordpress.org instead and remove the library.
+
 ## Commands
 
 ```bash

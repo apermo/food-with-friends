@@ -4,6 +4,7 @@
 /.husky/            export-ignore
 /.gitattributes     export-ignore
 /.gitignore         export-ignore
+/languages/.gitignore export-ignore
 /.lintstagedrc.js   export-ignore
 /.phpunit.cache/    export-ignore
 /tests/             export-ignore
