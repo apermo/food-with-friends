@@ -9,7 +9,7 @@ namespace Apermo\FoodWithFriends;
  */
 class Main {
 
-	public const VERSION = '0.0.1';
+	public const VERSION = '0.1.0';
 
 	/**
 	 * Holds the main plugin file path.

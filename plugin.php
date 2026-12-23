@@ -2,7 +2,7 @@
 /*
  * Plugin Name: Food with Friends
  * Description: Plan a meal with friends: collect requests and pledges, then get the shopping list.
- * Version:     0.0.1
+ * Version:     0.1.0
  * Author:      Christoph Daum
  * Author URI:  https://apermo.de
  * License:     GPL-2.0-or-later
