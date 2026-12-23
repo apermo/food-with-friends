@@ -197,16 +197,24 @@ final class ItemRepository {
 	 * @param int      $item_id Item ID.
 	 * @param ItemData $data    Item fields.
 	 *
-	 * @return void
+	 * @return bool Whether the item was saved.
 	 */
-	public function update( int $item_id, ItemData $data ): void {
-		wp_update_post(
+	public function update( int $item_id, ItemData $data ): bool {
+		$result = wp_update_post(
 			[
 				'ID'         => $item_id,
 				'post_title' => wp_slash( $data->name ),
 			],
+			true,
 		);
+
+		if ( is_wp_error( $result ) ) {
+			return false;
+		}
+
 		$this->save_meta( $item_id, $data );
+
+		return true;
 	}
 
 	/**

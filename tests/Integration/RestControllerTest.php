@@ -278,6 +278,24 @@ class RestControllerTest extends RestTestCase {
 	}
 
 	/**
+	 * Verifies a failed update is reported and changes nothing.
+	 *
+	 * @return void
+	 */
+	public function test_failed_update_is_reported(): void {
+		$item_id = $this->create_item( $this->organizer );
+		$body    = [
+			'name'     => 'Gouda',
+			'category' => 'Changed',
+		];
+		add_filter( 'wp_insert_post_empty_content', '__return_true' );
+
+		$this->assertSame( 500, $this->send( $this->organizer, 'PUT', "/items/$item_id", $body )->get_status() );
+		$this->assertSame( 'Cheese', $this->items->find( $item_id )?->data->name );
+		$this->assertSame( 'Dairy', $this->items->find( $item_id )?->data->category );
+	}
+
+	/**
 	 * Verifies guests cannot change items of others.
 	 *
 	 * @return void

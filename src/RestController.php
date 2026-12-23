@@ -281,7 +281,9 @@ final class RestController {
 			);
 		}
 
-		$this->items->update( $item_id, $data );
+		if ( ! $this->items->update( $item_id, $data ) ) {
+			return $this->not_saved();
+		}
 
 		return $this->state_of_item( $request );
 	}
