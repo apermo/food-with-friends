@@ -244,6 +244,7 @@
 			{ class: 'food-friends-closing' },
 			h( 'p', {}, h( 'strong', {}, text ) ),
 			event.is_organizer && button( label, {
+				class: 'food-friends-toggle',
 				id: 'food-friends-close',
 				onclick: () => change( 'PUT', `/events/${ eventId }/closed`, { closed: ! event.closed }, { trigger: 'food-friends-close', message } ),
 			} ),
@@ -270,18 +271,34 @@
 		return h(
 			'li',
 			{ id },
+			pan( item ),
 			h( 'p', { class: 'food-friends-name' }, h( 'strong', {}, item.name ), ' ', h( 'span', { class: 'food-friends-need' }, needText( item ) ) ),
-			item.wants.length > 0 && h(
+			( item.wants.length > 0 || item.brings.length > 0 ) && h(
 				'p',
-				{},
+				{ class: 'food-friends-people' },
 				/* translators: %s: names */
-				sprintf( __( 'Wanted by: %s', 'food-with-friends' ), item.wants.map( ( user ) => user.name ).join( ', ' ) ),
+				item.wants.length > 0 && h( 'span', {}, sprintf( __( 'Wanted by: %s', 'food-with-friends' ), item.wants.map( ( user ) => user.name ).join( ', ' ) ) ),
+				' ',
+				/* translators: %s: names with amounts */
+				item.brings.length > 0 && h( 'span', {}, sprintf( __( 'Brought by: %s', 'food-with-friends' ), bringers( item ) ) ),
 			),
-			/* translators: %s: names with amounts */
-			item.brings.length > 0 && h( 'p', {}, sprintf( __( 'Brought by: %s', 'food-with-friends' ), bringers( item ) ) ),
-			event.can_participate && responseControls( item, id ),
-			item.can_edit && editForm( item, id ),
+			( event.can_participate || item.can_edit ) && h(
+				'div',
+				{ class: 'food-friends-controls' },
+				event.can_participate && responseControls( item, id ),
+				item.can_edit && editForm( item, id ),
+			),
 		);
+	}
+
+	/**
+	 * Renders a pan that is filled as far as the item is covered. Decorative, the need is also written as text.
+	 */
+	function pan( item ) {
+		const element = h( 'span', { class: 'food-friends-pan', 'aria-hidden': 'true' } );
+		const share = item.amount === null ? Number( item.covered ) : 1 - ( item.missing / item.amount );
+		element.style.setProperty( '--food-friends-fill', `${ Math.round( share * 100 ) }%` );
+		return element;
 	}
 
 	function myPledge( item ) {
@@ -338,9 +355,7 @@
 			: __( '(empty for all)', 'food-with-friends' );
 		const context = hidden( ': ' + item.name );
 
-		return h(
-			'div',
-			{ class: 'food-friends-controls' },
+		return [
 			h(
 				'button',
 				{
@@ -369,13 +384,24 @@
 						} );
 					},
 				},
-				h( 'label', { for: amountId }, `${ amountName } ${ amountHint }`, context.cloneNode( true ) ),
-				h( 'input', { type: 'text', inputmode: 'decimal', size: '6', id: amountId, value: mine && mine.amount !== null ? String( mine.amount ) : '' } ),
 				h(
-					'button',
-					{ type: 'submit', class: 'food-friends-button wp-element-button', id: `${ id }-bring-button` },
-					item.i_bring ? __( 'Update', 'food-with-friends' ) : __( 'I bring it', 'food-with-friends' ),
-					context.cloneNode( true ),
+					'span',
+					{ class: 'food-friends-pledge' },
+					h( 'label', { for: amountId, class: 'food-friends-hidden' }, `${ amountName } ${ amountHint }`, context.cloneNode( true ) ),
+					h( 'input', {
+						type: 'text',
+						inputmode: 'decimal',
+						id: amountId,
+						placeholder: isPartlyPledged( item, state.event.user_id ) ? __( 'the rest', 'food-with-friends' ) : __( 'all', 'food-with-friends' ),
+						value: mine && mine.amount !== null ? String( mine.amount ) : '',
+					} ),
+					item.unit && h( 'span', { class: 'food-friends-unit', 'aria-hidden': 'true' }, item.unit ),
+					h(
+						'button',
+						{ type: 'submit', class: item.i_bring ? 'food-friends-toggle is-active' : 'food-friends-toggle', id: `${ id }-bring-button` },
+						item.i_bring ? __( 'Update', 'food-with-friends' ) : __( 'I bring it', 'food-with-friends' ),
+						context.cloneNode( true ),
+					),
 				),
 				item.i_bring && h(
 					'button',
@@ -394,7 +420,7 @@
 					context.cloneNode( true ),
 				),
 			),
-		);
+		];
 	}
 
 	function itemFields( prefix, item ) {
@@ -402,18 +428,18 @@
 			'div',
 			{ class: 'food-friends-fields' },
 			field( __( 'What?', 'food-with-friends' ), `${ prefix }-name`, { type: 'text', required: true, maxlength: '100', autocomplete: 'off', value: item.name } ),
-			field( __( 'Category (optional)', 'food-with-friends' ), `${ prefix }-category`, {
-				type: 'text',
-				maxlength: '100',
-				list: 'food-friends-categories',
-				value: item.category,
-			} ),
 			field( __( 'Needed amount (optional)', 'food-with-friends' ), `${ prefix }-needed`, {
 				type: 'text',
 				inputmode: 'decimal',
 				value: item.amount === null ? '' : String( item.amount ),
 			} ),
 			field( __( 'Unit (optional)', 'food-with-friends' ), `${ prefix }-unit`, { type: 'text', maxlength: '100', value: item.unit } ),
+			field( __( 'Category (optional)', 'food-with-friends' ), `${ prefix }-category`, {
+				type: 'text',
+				maxlength: '100',
+				list: 'food-friends-categories',
+				value: item.category,
+			} ),
 		);
 	}
 
@@ -446,25 +472,29 @@
 				},
 				itemFields( id, item ),
 				h(
-					'button',
-					{ type: 'submit', class: 'food-friends-button wp-element-button', id: `${ id }-save` },
-					__( 'Save', 'food-with-friends' ),
-					hidden( ': ' + item.name ),
+					'div',
+					{ class: 'food-friends-actions' },
+					h(
+						'button',
+						{ type: 'submit', class: 'food-friends-button wp-element-button', id: `${ id }-save` },
+						__( 'Save', 'food-with-friends' ),
+						hidden( ': ' + item.name ),
+					),
+					button( [ __( 'Delete', 'food-with-friends' ), hidden( ': ' + item.name ) ], {
+						class: 'food-friends-toggle',
+						id: `${ id }-delete`,
+						onclick: () => {
+							/* translators: %s: item name */
+							if ( window.confirm( sprintf( __( 'Delete "%s" from the list?', 'food-with-friends' ), item.name ) ) ) {
+								change( 'DELETE', `/items/${ item.id }`, {}, {
+									message: __( 'Item deleted.', 'food-with-friends' ),
+									trigger: `${ id }-delete`,
+									focus: 'food-friends-title',
+								} );
+							}
+						},
+					} ),
 				),
-				' ',
-				button( [ __( 'Delete', 'food-with-friends' ), hidden( ': ' + item.name ) ], {
-					id: `${ id }-delete`,
-					onclick: () => {
-						/* translators: %s: item name */
-						if ( window.confirm( sprintf( __( 'Delete "%s" from the list?', 'food-with-friends' ), item.name ) ) ) {
-							change( 'DELETE', `/items/${ item.id }`, {}, {
-								message: __( 'Item deleted.', 'food-with-friends' ),
-								trigger: `${ id }-delete`,
-								focus: 'food-friends-title',
-							} );
-						}
-					},
-				} ),
 			),
 		);
 	}
@@ -496,9 +526,13 @@
 					},
 				},
 				itemFields( prefix, { name: '', category: '', amount: null, unit: '' } ),
-				checkbox( __( 'I want this', 'food-with-friends' ), `${ prefix }-want`, ! event.is_organizer ),
-				checkbox( __( 'I bring this', 'food-with-friends' ), `${ prefix }-bring`, false ),
-				h( 'button', { type: 'submit', class: 'food-friends-button wp-element-button', id: `${ prefix }-button` }, __( 'Add to the list', 'food-with-friends' ) ),
+				h(
+					'div',
+					{ class: 'food-friends-actions' },
+					checkbox( __( 'I want this', 'food-with-friends' ), `${ prefix }-want`, ! event.is_organizer ),
+					checkbox( __( 'I bring this', 'food-with-friends' ), `${ prefix }-bring`, false ),
+					h( 'button', { type: 'submit', class: 'food-friends-button wp-element-button', id: `${ prefix }-button` }, __( 'Add to the list', 'food-with-friends' ) ),
+				),
 			),
 		);
 	}
@@ -556,15 +590,25 @@
 			),
 			! event.closed && h( 'p', {}, h( 'strong', {}, __( 'Not final yet: requests and pledges are still open.', 'food-with-friends' ) ) ),
 			groups.length === 0 && h( 'p', {}, __( 'Nothing left to buy.', 'food-with-friends' ) ),
-			groups.map( ( group ) => [
-				h( 'h3', {}, group.title ),
-				h( 'ul', {}, group.items.map( ( item ) => h( 'li', {}, line( item ) ) ) ),
-			] ),
-			groups.length > 0 && button( __( 'Copy as text', 'food-with-friends' ), { id: 'food-friends-copy-list', onclick: () => copy( text ) } ),
-			pledged.length > 0 && [
-				h( 'h3', {}, __( 'Others bring', 'food-with-friends' ) ),
-				h( 'ul', {}, pledged.map( ( item ) => h( 'li', {}, `${ item.name }: ${ bringers( item, others( item ) ) }` ) ) ),
-			],
+			h(
+				'div',
+				{ class: 'food-friends-columns' },
+				groups.length > 0 && h(
+					'div',
+					{},
+					groups.map( ( group ) => [
+						h( 'h3', {}, group.title ),
+						h( 'ul', {}, group.items.map( ( item ) => h( 'li', {}, line( item ) ) ) ),
+					] ),
+					button( __( 'Copy as text', 'food-with-friends' ), { class: 'food-friends-toggle', id: 'food-friends-copy-list', onclick: () => copy( text ) } ),
+				),
+				pledged.length > 0 && h(
+					'div',
+					{},
+					h( 'h3', {}, __( 'Others bring', 'food-with-friends' ) ),
+					h( 'ul', {}, pledged.map( ( item ) => h( 'li', {}, `${ item.name }: ${ bringers( item, others( item ) ) }` ) ) ),
+				),
+			),
 		);
 	}
 
@@ -587,7 +631,7 @@
 			{ id: prefix },
 			h( 'summary', { id: `${ prefix }-summary` }, __( 'Import a list from an AI', 'food-with-friends' ) ),
 			field( __( '1. Give this prompt to the AI of your choice', 'food-with-friends' ), `${ prefix }-prompt`, { rows: '8', readonly: true }, event.import_prompt ),
-			button( __( 'Copy prompt', 'food-with-friends' ), { id: `${ prefix }-copy`, onclick: () => copy( event.import_prompt ) } ),
+			button( __( 'Copy prompt', 'food-with-friends' ), { class: 'food-friends-toggle', id: `${ prefix }-copy`, onclick: () => copy( event.import_prompt ) } ),
 			h(
 				'form',
 				{
