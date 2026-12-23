@@ -234,6 +234,9 @@ JSON;
 	 * @return string
 	 */
 	private static function normalize( string $name ): string {
-		return \mb_strtolower( \trim( (string) \preg_replace( '/\s+/u', ' ', $name ) ) );
+		$name = \trim( (string) \preg_replace( '/\s+/u', ' ', $name ) );
+
+		// WordPress runs without mbstring and does not replace this function. Then only A-Z are compared regardless of case.
+		return \function_exists( 'mb_strtolower' ) ? \mb_strtolower( $name, 'UTF-8' ) : \strtolower( $name );
 	}
 }
