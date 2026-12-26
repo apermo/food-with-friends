@@ -169,7 +169,7 @@
 			target = trigger;
 			keepMovedFocus();
 			// The page is outdated, e.g. because the event was closed or the item was deleted.
-			if ( error.status === 403 || error.status === 404 ) {
+			if ( [ 403, 404, 409 ].includes( error.status ) ) {
 				try {
 					state = await request( 'GET', `/events/${ eventId }/items` );
 				} catch {

@@ -164,7 +164,7 @@ class PlusOneTest extends RestTestCase {
 
 		$response = $this->send( $this->guest, 'PUT', "/items/$item_id/want", [ 'plus_one' => true ] );
 
-		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 409, $response->get_status() );
 		$this->assertSame( [], $this->items->find( $item_id )?->plus_one_wants );
 		$this->assertSame( [], $this->items->find( $item_id )?->wants );
 	}
@@ -182,7 +182,7 @@ class PlusOneTest extends RestTestCase {
 			'want_plus_one' => true,
 		];
 
-		$this->assertSame( 400, $this->send( $this->guest, 'POST', $path, $body )->get_status() );
+		$this->assertSame( 409, $this->send( $this->guest, 'POST', $path, $body )->get_status() );
 		$this->assertCount( 0, $this->items->all( $this->event_id ) );
 
 		$this->add_plus_one( $this->guest, 'Ben' );
@@ -250,6 +250,12 @@ class PlusOneTest extends RestTestCase {
 		$this->assertSame( 403, $this->send( $this->guest, 'PUT', $path, [ 'name' => 'Clara' ] )->get_status() );
 		$this->assertSame( 403, $this->send( $this->guest, 'DELETE', $path )->get_status() );
 		$this->assertSame( 403, $this->send( $this->guest, 'PUT', "/items/$item_id/want", [ 'plus_one' => true ] )->get_status() );
+		$this->assertSame( 403, $this->send( $this->guest, 'DELETE', "/items/$item_id/want", [ 'plus_one' => true ] )->get_status() );
+		$new_item = [
+			'name'          => 'Tofu',
+			'want_plus_one' => true,
+		];
+		$this->assertSame( 403, $this->send( $this->guest, 'POST', "/events/{$this->event_id}/items", $new_item )->get_status() );
 		$this->assertSame( [ 'name' => 'Ben' ], $this->event_state( $this->guest )['plus_one'] );
 		$this->assertSame( 200, $this->send( $this->organizer, 'PUT', $path, [ 'name' => 'Eva' ] )->get_status() );
 	}
@@ -291,6 +297,55 @@ class PlusOneTest extends RestTestCase {
 
 		$this->assertSame( [ $this->other_guest => 'Ben' ], Event::find( $this->event_id )?->plus_ones() );
 		$this->assertSame( [ $this->other_guest ], $this->items->find( $item_id )?->plus_one_wants );
+	}
+
+	/**
+	 * Verifies network users without a role on the site do not leave the name of their plus one behind.
+	 *
+	 * @return void
+	 */
+	public function test_deleted_network_user_removes_plus_one_on_all_sites(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Requires multisite.' );
+		}
+
+		$item_id = $this->create_item( $this->organizer );
+		remove_user_from_blog( $this->guest, get_current_blog_id() );
+		$this->add_plus_one( $this->guest, 'Ben' );
+		$this->send( $this->guest, 'PUT', "/items/$item_id/want", [ 'plus_one' => true ] );
+		$this->assertSame( [ $this->guest => 'Ben' ], Event::find( $this->event_id )?->plus_ones() );
+
+		$site_id = self::factory()->blog->create();
+		$event_site = get_current_blog_id();
+		switch_to_blog( $site_id );
+		wpmu_delete_user( $this->guest );
+		restore_current_blog();
+
+		$this->assertSame( $event_site, get_current_blog_id() );
+		$this->assertSame( [], Event::find( $this->event_id )?->plus_ones() );
+		$this->assertSame( [], $this->items->find( $item_id )?->plus_one_wants );
+	}
+
+	/**
+	 * Verifies a request that arrived while the plus one was removed is hidden and not passed on to the next one.
+	 *
+	 * @return void
+	 */
+	public function test_late_request_does_not_belong_to_the_next_plus_one(): void {
+		$item_id = $this->create_item( $this->organizer );
+		$this->items->set_plus_one_want( $item_id, $this->guest );
+
+		$state = $this->send( $this->guest, 'GET', "/events/{$this->event_id}/items" )->get_data();
+		$this->assertSame( [], $state['items'][0]['plus_one_wants'] );
+		$this->assertFalse( $state['items'][0]['my_plus_one_wants'] );
+
+		$this->add_plus_one( $this->guest, 'Ben' );
+		$this->assertSame( [], $this->items->find( $item_id )?->plus_one_wants );
+
+		// A new name is still the same person.
+		$this->items->set_plus_one_want( $item_id, $this->guest );
+		$this->add_plus_one( $this->guest, 'Benjamin' );
+		$this->assertSame( [ $this->guest ], $this->items->find( $item_id )?->plus_one_wants );
 	}
 
 	/**

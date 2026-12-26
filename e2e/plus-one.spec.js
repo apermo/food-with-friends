@@ -155,6 +155,29 @@ test.describe('Coming with a plus one', () => {
         expect(overflow).toBeLessThanOrEqual(1);
     });
 
+    test('an outdated page updates itself when the plus one is gone', async () => {
+        await ben.goto(url);
+        await summary(ben).click();
+        await ben.getByLabel('Name (optional)').fill('Dora');
+        await ben.getByRole('button', { name: 'Add plus one' }).click();
+        await expect(summary(ben)).toContainText('You are coming with Dora');
+
+        const secondTab = await ben.context().newPage();
+        await secondTab.goto(url);
+        secondTab.once('dialog', (dialog) => dialog.accept());
+        await summary(secondTab).click();
+        await secondTab.getByRole('button', { name: 'Remove plus one' }).click();
+        await expect(summary(secondTab)).toContainText('I am coming with a plus one');
+        await secondTab.close();
+
+        await ben.getByLabel('What?').last().fill('Half a thought');
+        await item(ben, 'Cheese').getByRole('button', { name: 'Dora wants this' }).click();
+        await expect(ben.getByRole('alert')).toHaveText('Please add your plus one first.');
+        await expect(summary(ben)).toContainText('I am coming with a plus one');
+        await expect(ben.getByRole('button', { name: 'Dora wants this' })).toHaveCount(0);
+        await expect(ben.getByLabel('What?').last()).toHaveValue('Half a thought');
+    });
+
     test('a closed event only shows the plus one', async () => {
         await organizer.goto(url);
         await organizer.getByRole('button', { name: 'Close now' }).click();

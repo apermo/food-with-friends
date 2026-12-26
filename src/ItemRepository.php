@@ -36,6 +36,7 @@ final class ItemRepository {
 		add_action( 'before_delete_post', [ self::class, 'delete_items_of_event' ] );
 		add_action( 'deleted_user', [ self::class, 'delete_responses_of_user' ] );
 		add_action( 'wpmu_delete_user', [ self::class, 'detach_items_of_user' ] );
+		add_action( 'wpmu_delete_user', [ self::class, 'delete_responses_on_all_sites' ] );
 		add_action( 'remove_user_from_blog', [ self::class, 'delete_responses_of_user' ] );
 	}
 
@@ -86,6 +87,29 @@ final class ItemRepository {
 		delete_post_meta_by_key( self::PREFIX_BRING . $user_id );
 		delete_post_meta_by_key( self::PREFIX_PLUS_ONE_WANT . $user_id );
 		Event::delete_plus_ones_of_user( $user_id );
+	}
+
+	/**
+	 * Deletes the responses of a user who is deleted from the network.
+	 *
+	 * Network users can take part without a role on the site. WordPress only reports the sites they have a role on.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return void
+	 */
+	public static function delete_responses_on_all_sites( int $user_id ): void {
+		$site_ids = get_sites(
+			[
+				'fields' => 'ids',
+				'number' => 0,
+			],
+		);
+		foreach ( $site_ids as $site_id ) {
+			switch_to_blog( $site_id );
+			self::delete_responses_of_user( $user_id );
+			restore_current_blog();
+		}
 	}
 
 	/**
@@ -283,6 +307,20 @@ final class ItemRepository {
 	 */
 	public function remove_plus_one_want( int $item_id, int $user_id ): void {
 		delete_post_meta( $item_id, self::PREFIX_PLUS_ONE_WANT . $user_id );
+	}
+
+	/**
+	 * Removes all requests of a user's plus one in an event.
+	 *
+	 * @param int $event_id Event ID.
+	 * @param int $user_id  User ID.
+	 *
+	 * @return void
+	 */
+	public function remove_plus_one_wants( int $event_id, int $user_id ): void {
+		foreach ( $this->all( $event_id ) as $item ) {
+			$this->remove_plus_one_want( $item->id, $user_id );
+		}
 	}
 
 	/**

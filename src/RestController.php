@@ -211,7 +211,14 @@ final class RestController {
 	public function set_plus_one( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		$event_id = $this->url_id( $request, 'event_id' );
 		$name     = ItemData::parse_text( $request['name'], __( 'Name', 'food-with-friends' ) );
-		Event::find( $event_id )?->set_plus_one( get_current_user_id(), $name );
+		$event    = Event::find( $event_id );
+		$user_id  = get_current_user_id();
+
+		// A request sent while the previous plus one was removed must not become one of the new person.
+		if ( $event !== null && ! isset( $event->plus_ones()[ $user_id ] ) ) {
+			$this->items->remove_plus_one_wants( $event_id, $user_id );
+		}
+		$event?->set_plus_one( $user_id, $name );
 
 		return $this->state( $event_id );
 	}
@@ -228,9 +235,7 @@ final class RestController {
 		$user_id  = get_current_user_id();
 
 		Event::find( $event_id )?->remove_plus_one( $user_id );
-		foreach ( $this->items->all( $event_id ) as $item ) {
-			$this->items->remove_plus_one_want( $item->id, $user_id );
-		}
+		$this->items->remove_plus_one_wants( $event_id, $user_id );
 
 		return $this->state( $event_id );
 	}
@@ -427,7 +432,7 @@ final class RestController {
 	 */
 	private function require_plus_one( int $event_id ): void {
 		if ( ! isset( Event::find( $event_id )?->plus_ones()[ get_current_user_id() ] ) ) {
-			throw new InvalidInput( __( 'Please add your plus one first.', 'food-with-friends' ) );
+			throw new InvalidInput( __( 'Please add your plus one first.', 'food-with-friends' ), InvalidInput::OUTDATED );
 		}
 	}
 
@@ -510,11 +515,11 @@ final class RestController {
 				'args'                => $args,
 				'methods'             => $methods,
 				'permission_callback' => $permission,
-				'callback'            => static function ( WP_REST_Request $request ) use ( $callback ): WP_REST_Response|WP_Error {
+				'callback'            => function ( WP_REST_Request $request ) use ( $callback ): WP_REST_Response|WP_Error {
 					try {
 						return $callback( $request );
 					} catch ( InvalidInput $exception ) {
-						return new WP_Error( 'food_friends_invalid_input', $exception->getMessage(), [ 'status' => 400 ] );
+						return $this->invalid_input( $exception );
 					}
 				},
 			],
@@ -562,6 +567,19 @@ final class RestController {
 			__( 'This event or item does not exist anymore.', 'food-with-friends' ),
 			[ 'status' => 404 ],
 		);
+	}
+
+	/**
+	 * Builds the error for input the user has to correct.
+	 *
+	 * @param InvalidInput $exception Reason.
+	 *
+	 * @return WP_Error
+	 */
+	private function invalid_input( InvalidInput $exception ): WP_Error {
+		$status = $exception->getCode() === InvalidInput::OUTDATED ? InvalidInput::OUTDATED : 400;
+
+		return new WP_Error( 'food_friends_invalid_input', $exception->getMessage(), [ 'status' => $status ] );
 	}
 
 	/**
