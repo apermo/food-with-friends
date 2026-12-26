@@ -21,6 +21,11 @@ final class Event {
 	private const META_CLOSED = '_food_friends_closed';
 
 	/**
+	 * Precedes the user ID, the value is the name of the plus one or empty.
+	 */
+	private const PREFIX_PLUS_ONE = '_food_friends_plus_one_';
+
+	/**
 	 * Wraps an event post.
 	 *
 	 * @param WP_Post $post Event post.
@@ -44,6 +49,17 @@ final class Event {
 		}
 
 		return new self( $post );
+	}
+
+	/**
+	 * Deletes the plus ones of a removed user in all events.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return void
+	 */
+	public static function delete_plus_ones_of_user( int $user_id ): void {
+		delete_post_meta_by_key( self::PREFIX_PLUS_ONE . $user_id );
 	}
 
 	/**
@@ -127,6 +143,45 @@ final class Event {
 			delete_post_meta( $this->post->ID, self::META_CLOSED );
 		}
 		update_post_meta( $this->post->ID, self::META_CLOSES_AT, $timestamp );
+	}
+
+	/**
+	 * Returns the people without an account that guests bring along.
+	 *
+	 * @return array<int, string> Names by ID of the guest, empty for plus ones without a name.
+	 */
+	public function plus_ones(): array {
+		$plus_ones = [];
+		foreach ( get_post_meta( $this->post->ID ) as $key => $values ) {
+			if ( \str_starts_with( $key, self::PREFIX_PLUS_ONE ) ) {
+				$plus_ones[ (int) \substr( $key, \strlen( self::PREFIX_PLUS_ONE ) ) ] = (string) \end( $values );
+			}
+		}
+
+		return $plus_ones;
+	}
+
+	/**
+	 * Saves that a guest brings a plus one, or changes their name.
+	 *
+	 * @param int    $user_id User ID of the guest.
+	 * @param string $name    Name of the plus one, empty for none.
+	 *
+	 * @return void
+	 */
+	public function set_plus_one( int $user_id, string $name ): void {
+		update_post_meta( $this->post->ID, self::PREFIX_PLUS_ONE . $user_id, wp_slash( $name ) );
+	}
+
+	/**
+	 * Removes the plus one of a guest. Their requests are stored with the items.
+	 *
+	 * @param int $user_id User ID of the guest.
+	 *
+	 * @return void
+	 */
+	public function remove_plus_one( int $user_id ): void {
+		delete_post_meta( $this->post->ID, self::PREFIX_PLUS_ONE . $user_id );
 	}
 
 	/**

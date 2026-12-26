@@ -22,6 +22,11 @@ final class ItemRepository {
 	private const PREFIX_BRING  = '_food_friends_bring_';
 
 	/**
+	 * Precedes the ID of the user whose plus one wants the item.
+	 */
+	private const PREFIX_PLUS_ONE_WANT = '_food_friends_plus_one_want_';
+
+	/**
 	 * Adds the hooks.
 	 *
 	 * @return void
@@ -31,6 +36,7 @@ final class ItemRepository {
 		add_action( 'before_delete_post', [ self::class, 'delete_items_of_event' ] );
 		add_action( 'deleted_user', [ self::class, 'delete_responses_of_user' ] );
 		add_action( 'wpmu_delete_user', [ self::class, 'detach_items_of_user' ] );
+		add_action( 'wpmu_delete_user', [ self::class, 'delete_responses_on_all_sites' ] );
 		add_action( 'remove_user_from_blog', [ self::class, 'delete_responses_of_user' ] );
 	}
 
@@ -70,7 +76,7 @@ final class ItemRepository {
 	}
 
 	/**
-	 * Deletes the responses of a removed user, their pledges can no longer be counted on.
+	 * Deletes the responses and plus ones of a removed user, their pledges can no longer be counted on.
 	 *
 	 * @param int $user_id User ID.
 	 *
@@ -79,6 +85,31 @@ final class ItemRepository {
 	public static function delete_responses_of_user( int $user_id ): void {
 		delete_post_meta_by_key( self::PREFIX_WANT . $user_id );
 		delete_post_meta_by_key( self::PREFIX_BRING . $user_id );
+		delete_post_meta_by_key( self::PREFIX_PLUS_ONE_WANT . $user_id );
+		Event::delete_plus_ones_of_user( $user_id );
+	}
+
+	/**
+	 * Deletes the responses of a user who is deleted from the network.
+	 *
+	 * Network users can take part without a role on the site. WordPress only reports the sites they have a role on.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return void
+	 */
+	public static function delete_responses_on_all_sites( int $user_id ): void {
+		$site_ids = get_sites(
+			[
+				'fields' => 'ids',
+				'number' => 0,
+			],
+		);
+		foreach ( $site_ids as $site_id ) {
+			switch_to_blog( $site_id );
+			self::delete_responses_of_user( $user_id );
+			restore_current_blog();
+		}
 	}
 
 	/**
@@ -255,6 +286,44 @@ final class ItemRepository {
 	}
 
 	/**
+	 * Saves that the plus one of a user wants an item.
+	 *
+	 * @param int $item_id Item ID.
+	 * @param int $user_id User ID.
+	 *
+	 * @return void
+	 */
+	public function set_plus_one_want( int $item_id, int $user_id ): void {
+		update_post_meta( $item_id, self::PREFIX_PLUS_ONE_WANT . $user_id, '1' );
+	}
+
+	/**
+	 * Removes that the plus one of a user wants an item.
+	 *
+	 * @param int $item_id Item ID.
+	 * @param int $user_id User ID.
+	 *
+	 * @return void
+	 */
+	public function remove_plus_one_want( int $item_id, int $user_id ): void {
+		delete_post_meta( $item_id, self::PREFIX_PLUS_ONE_WANT . $user_id );
+	}
+
+	/**
+	 * Removes all requests of a user's plus one in an event.
+	 *
+	 * @param int $event_id Event ID.
+	 * @param int $user_id  User ID.
+	 *
+	 * @return void
+	 */
+	public function remove_plus_one_wants( int $event_id, int $user_id ): void {
+		foreach ( $this->all( $event_id ) as $item ) {
+			$this->remove_plus_one_want( $item->id, $user_id );
+		}
+	}
+
+	/**
 	 * Saves that a user brings an item.
 	 *
 	 * @param int        $item_id Item ID.
@@ -301,14 +370,17 @@ final class ItemRepository {
 	 * @return Item
 	 */
 	private function to_item( WP_Post $post ): Item {
-		$wants  = [];
-		$brings = [];
+		$wants          = [];
+		$brings         = [];
+		$plus_one_wants = [];
 
 		foreach ( get_post_meta( $post->ID ) as $key => $values ) {
 			if ( \str_starts_with( $key, self::PREFIX_WANT ) ) {
 				$wants[] = (int) \substr( $key, \strlen( self::PREFIX_WANT ) );
 			} elseif ( \str_starts_with( $key, self::PREFIX_BRING ) ) {
 				$brings[ (int) \substr( $key, \strlen( self::PREFIX_BRING ) ) ] = self::to_amount( \end( $values ) );
+			} elseif ( \str_starts_with( $key, self::PREFIX_PLUS_ONE_WANT ) ) {
+				$plus_one_wants[] = (int) \substr( $key, \strlen( self::PREFIX_PLUS_ONE_WANT ) );
 			}
 		}
 
@@ -325,6 +397,7 @@ final class ItemRepository {
 			),
 			$wants,
 			$brings,
+			$plus_one_wants,
 		);
 	}
 }

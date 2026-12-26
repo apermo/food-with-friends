@@ -87,18 +87,21 @@
 	grid-column: 2;
 }
 
-/* A small raclette pan that fills up with the pledges. The text next to the name says the same. */
-.food-friends-items > li > .food-friends-pan {
+/* A small raclette pan that fills up with the pledges. The text next to it says the same. */
+.food-friends-pan {
 	background: linear-gradient(to top, var(--food-friends-cheese) var(--food-friends-fill, 0%), transparent 0);
 	border: 2px solid;
 	border-radius: 0.3125rem;
 	box-sizing: border-box;
-	grid-column: 1;
-	grid-row: 1;
 	height: 1.25rem;
-	margin-block-start: 0.0625rem;
 	position: relative;
 	width: 1.25rem;
+}
+
+.food-friends-items > li > .food-friends-pan {
+	grid-column: 1;
+	grid-row: 1;
+	margin-block-start: 0.0625rem;
 }
 
 .food-friends-pan::after {
@@ -240,7 +243,7 @@
 	margin-block-start: 0.625rem;
 }
 
-.food-friends-actions > button:last-child {
+.food-friends-actions > button:last-child:not(:first-child) {
 	margin-inline-start: auto;
 }
 
@@ -253,6 +256,7 @@
 
 .food-friends-check input {
 	accent-color: currentcolor;
+	flex-shrink: 0;
 	height: 1.25rem;
 	margin: 0;
 	width: 1.25rem;
@@ -374,6 +378,10 @@
 
 /* Wide enough for one line per form */
 @container (min-width: 36rem) {
+	#food-friends-plus-one > form {
+		padding-inline-start: 3.5rem;
+	}
+
 	.food-friends-items > li > .food-friends-controls {
 		grid-column: 2;
 	}
@@ -398,6 +406,95 @@
 	.food-friends-field:last-child {
 		grid-column: auto;
 	}
+}
+
+/* Second person without an account, continues the status above. */
+#food-friends-plus-one {
+	border-block-end: 1px solid var(--food-friends-line);
+}
+
+#food-friends-plus-one > summary {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.75rem;
+	list-style: none;
+	padding-block: 0.5rem;
+	width: auto;
+}
+
+#food-friends-plus-one > summary::-webkit-details-marker {
+	display: none;
+}
+
+/* With large text, the title moves to its own line instead of breaking after every letter. */
+#food-friends-plus-one .food-friends-title {
+	flex: 1 1 8rem;
+}
+
+.food-friends-pair {
+	align-self: flex-start;
+	display: flex;
+	flex-shrink: 0;
+	gap: 0.25rem;
+	/* Room for the handles, which are not part of the height of a pan. */
+	padding-block: 0.125rem 0.625rem;
+}
+
+.food-friends-pair > .food-friends-pan {
+	--food-friends-fill: 100%;
+}
+
+.food-friends-pair > .is-free {
+	--food-friends-fill: 0%;
+	border-style: dashed;
+	border-width: 1px;
+	color: var(--food-friends-control);
+}
+
+.food-friends-hint,
+.food-friends .food-friends-quiet {
+	color: var(--food-friends-muted);
+	font-size: 0.875rem;
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.food-friends-hint {
+	flex-shrink: 0;
+	margin-inline-start: auto;
+}
+
+details:not([open]) > summary .food-friends-when-open,
+details[open] > summary .food-friends-when-closed {
+	display: none;
+}
+
+.food-friends .food-friends-quiet {
+	background: none;
+	border: 0;
+	font-family: inherit;
+	margin-inline-start: auto;
+	padding-inline: 0;
+}
+
+#food-friends-plus-one > form {
+	align-items: end;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	padding-block-end: 0.75rem;
+}
+
+#food-friends-plus-one .food-friends-field {
+	flex: 1 1 11rem;
+	max-width: 20rem;
+}
+
+#food-friends-plus-one form > p:last-child {
+	color: var(--food-friends-muted);
+	flex-basis: 100%;
+	font-size: 0.875rem;
 }
 
 /* Messages stay in view, wherever the button is. */

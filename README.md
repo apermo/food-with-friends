@@ -13,6 +13,7 @@ what they will bring. You get a shopping list with everything that is still miss
 
 - **One page per event** with date, number of people, a description and comments.
 - **Requests and pledges:** guests add items, join the requests of others and pledge an amount, or simply all of it.
+- **Plus one:** a guest can make requests for a second person who has no account.
 - **See what is missing:** a small raclette pan next to each item fills up with the pledges.
 - **Shopping lists for everyone:** the organizer sees what is left to buy, each guest sees what they promised to bring.
 - **Closing time:** requests and pledges close automatically or with one click, and can be reopened.
@@ -63,8 +64,10 @@ except *Plain* under **Settings > Permalinks**.
 3. Send the link to your guests.
 4. Guests add what they want, join requests of others and pledge what they bring. A pledge without an amount stands
    for everything that others do not bring. They can write anything else as a comment.
-5. Requests and pledges close at the closing time or when you press **Close now**. You can still correct the list.
-6. The **Shopping list** at the end of the page shows what is left to buy, including what you bring yourself. Only
+5. Guests who bring someone without an account open **I am coming with a plus one**. For each item, they then choose
+   whether they, their plus one or both want it. Pledges are made together.
+6. Requests and pledges close at the closing time or when you press **Close now**. You can still correct the list.
+7. The **Shopping list** at the end of the page shows what is left to buy, including what you bring yourself. Only
    organizers see it. Guests get their own list with everything they bring.
 
 Everyone who can edit the event is an organizer: its author, editors and administrators.
@@ -76,7 +79,7 @@ By default, every logged-in user can see and join every event.
 - Set a password under **Visibility** in the event's publish box to limit an event to those who know it. Guests need the
   password in addition to their account, organizers do not.
 - Under **Food events > Settings**, administrators can allow visitors to view events without logging in. Requests,
-  pledges and comments always require an account.
+  pledges and comments always require an account. Visitors see the names of guests, but not of their plus ones.
 
 ### Import format
 

@@ -12,20 +12,22 @@ final class Item {
 	/**
 	 * Collects the stored values.
 	 *
-	 * @param int                    $id        Item ID.
-	 * @param int                    $event_id  Event ID.
-	 * @param int                    $author_id ID of the user who added the item.
-	 * @param ItemData               $data      Editable fields.
-	 * @param array<int, int>        $wants     IDs of the users who want the item.
-	 * @param array<int, float|null> $brings    Pledged amounts by user ID, null without a specific amount.
+	 * @param int                    $id             Item ID.
+	 * @param int                    $event_id       Event ID.
+	 * @param int                    $author_id      ID of the user who added the item.
+	 * @param ItemData               $data           Editable fields.
+	 * @param array<int, int>        $wants          IDs of the users who want the item.
+	 * @param array<int, float|null> $brings         Pledged amounts by user ID, null without a specific amount.
+	 * @param array<int, int>        $plus_one_wants IDs of the users whose plus one wants the item.
 	 */
-	public function __construct(
+	public function __construct( // phpcs:ignore Apermo.CodeQuality.ExcessiveParameterCount.TooMany -- Plain value object.
 		public readonly int $id,
 		public readonly int $event_id,
 		public readonly int $author_id,
 		public readonly ItemData $data,
 		public readonly array $wants,
 		public readonly array $brings,
+		public readonly array $plus_one_wants = [],
 	) {
 	}
 
@@ -73,13 +75,17 @@ final class Item {
 	}
 
 	/**
-	 * Checks whether anyone except the given user wants or brings the item.
+	 * Checks whether anyone except the given user and their plus one wants or brings the item.
 	 *
-	 * @param int $user_id User ID.
+	 * @param int             $user_id  User ID.
+	 * @param array<int, int> $host_ids IDs of the users who have a plus one. Requests left by removed ones do not count.
 	 *
 	 * @return bool
 	 */
-	public function has_responses_of_others( int $user_id ): bool {
-		return \array_diff( [ ...$this->wants, ...\array_keys( $this->brings ) ], [ $user_id ] ) !== [];
+	public function has_responses_of_others( int $user_id, array $host_ids ): bool {
+		$plus_one_wants = \array_intersect( $this->plus_one_wants, $host_ids );
+		$user_ids       = [ ...$this->wants, ...$plus_one_wants, ...\array_keys( $this->brings ) ];
+
+		return \array_diff( $user_ids, [ $user_id ] ) !== [];
 	}
 }

@@ -112,6 +112,6 @@ final class Access {
 		}
 
 		return self::is_organizer( $event, $user_id )
-			|| ( $item->author_id === $user_id && ! $item->has_responses_of_others( $user_id ) );
+			|| ( $item->author_id === $user_id && ! $item->has_responses_of_others( $user_id, \array_keys( $event->plus_ones() ) ) );
 	}
 }
