@@ -16,6 +16,7 @@ Plan a meal together, for example a raclette. Guests say what they would like to
 
 * Events with date, number of people, closing time and comments
 * Guests add items, join requests of others and pledge amounts
+* Guests can make requests for a plus one who has no account
 * Requests and pledges close automatically or manually
 * Shopping list for the organizer, and one for each guest with everything they bring
 * Import of item lists created by an AI of your choice, the plugin itself does not contact any AI service

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Guests can add a plus one without an account and request items for themselves, the plus one or both
+
 ### Changed
 
 - README with features, screenshots and installation with Composer
