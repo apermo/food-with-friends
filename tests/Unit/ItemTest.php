@@ -121,10 +121,11 @@ class ItemTest extends TestCase {
 	public function test_responses_of_others_include_their_plus_ones(): void {
 		$data = new ItemData( 'Cheese', '', null, '' );
 
-		$this->assertFalse( ( new Item( 1, 1, 1, $data, [], [], [] ) )->has_responses_of_others( 1 ) );
-		$this->assertFalse( ( new Item( 1, 1, 1, $data, [ 1 ], [ 1 => null ], [ 1 ] ) )->has_responses_of_others( 1 ) );
-		$this->assertTrue( ( new Item( 1, 1, 1, $data, [ 1 ], [], [ 1, 2 ] ) )->has_responses_of_others( 1 ) );
-		$this->assertTrue( ( new Item( 1, 1, 1, $data, [ 2 ], [], [] ) )->has_responses_of_others( 1 ) );
+		$this->assertFalse( ( new Item( 1, 1, 1, $data, [], [], [] ) )->has_responses_of_others( 1, [] ) );
+		$this->assertFalse( ( new Item( 1, 1, 1, $data, [ 1 ], [ 1 => null ], [ 1 ] ) )->has_responses_of_others( 1, [ 1 ] ) );
+		$this->assertTrue( ( new Item( 1, 1, 1, $data, [ 1 ], [], [ 1, 2 ] ) )->has_responses_of_others( 1, [ 1, 2 ] ) );
+		$this->assertFalse( ( new Item( 1, 1, 1, $data, [ 1 ], [], [ 1, 2 ] ) )->has_responses_of_others( 1, [ 1 ] ) );
+		$this->assertTrue( ( new Item( 1, 1, 1, $data, [ 2 ], [], [] ) )->has_responses_of_others( 1, [] ) );
 	}
 
 	/**

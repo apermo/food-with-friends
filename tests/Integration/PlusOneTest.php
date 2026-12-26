@@ -339,6 +339,11 @@ class PlusOneTest extends RestTestCase {
 		$this->assertSame( [], $state['items'][0]['plus_one_wants'] );
 		$this->assertFalse( $state['items'][0]['my_plus_one_wants'] );
 
+		// Nobody sees the request, so it must not lock the item either.
+		$own_item = $this->create_item( $this->other_guest );
+		$this->items->set_plus_one_want( $own_item, $this->guest );
+		$this->assertSame( 200, $this->send( $this->other_guest, 'DELETE', "/items/$own_item" )->get_status() );
+
 		$this->add_plus_one( $this->guest, 'Ben' );
 		$this->assertSame( [], $this->items->find( $item_id )?->plus_one_wants );
 

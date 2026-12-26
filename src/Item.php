@@ -77,12 +77,14 @@ final class Item {
 	/**
 	 * Checks whether anyone except the given user and their plus one wants or brings the item.
 	 *
-	 * @param int $user_id User ID.
+	 * @param int             $user_id  User ID.
+	 * @param array<int, int> $host_ids IDs of the users who have a plus one. Requests left by removed ones do not count.
 	 *
 	 * @return bool
 	 */
-	public function has_responses_of_others( int $user_id ): bool {
-		$user_ids = [ ...$this->wants, ...$this->plus_one_wants, ...\array_keys( $this->brings ) ];
+	public function has_responses_of_others( int $user_id, array $host_ids ): bool {
+		$plus_one_wants = \array_intersect( $this->plus_one_wants, $host_ids );
+		$user_ids       = [ ...$this->wants, ...$plus_one_wants, ...\array_keys( $this->brings ) ];
 
 		return \array_diff( $user_ids, [ $user_id ] ) !== [];
 	}
