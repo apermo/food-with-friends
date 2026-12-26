@@ -94,7 +94,7 @@ final class ItemData {
 	 *
 	 * @throws InvalidInput If the value is not a text or too long.
 	 */
-	private static function parse_text( mixed $value, string $label ): string {
+	public static function parse_text( mixed $value, string $label ): string {
 		if ( $value === null ) {
 			return '';
 		}

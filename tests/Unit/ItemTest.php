@@ -114,6 +114,32 @@ class ItemTest extends TestCase {
 	}
 
 	/**
+	 * Verifies only responses of other accounts and their plus ones count as responses of others.
+	 *
+	 * @return void
+	 */
+	public function test_responses_of_others_include_their_plus_ones(): void {
+		$data = new ItemData( 'Cheese', '', null, '' );
+
+		$this->assertFalse( ( new Item( 1, 1, 1, $data, [], [], [] ) )->has_responses_of_others( 1 ) );
+		$this->assertFalse( ( new Item( 1, 1, 1, $data, [ 1 ], [ 1 => null ], [ 1 ] ) )->has_responses_of_others( 1 ) );
+		$this->assertTrue( ( new Item( 1, 1, 1, $data, [ 1 ], [], [ 1, 2 ] ) )->has_responses_of_others( 1 ) );
+		$this->assertTrue( ( new Item( 1, 1, 1, $data, [ 2 ], [], [] ) )->has_responses_of_others( 1 ) );
+	}
+
+	/**
+	 * Verifies a request of a plus one does not change what is missing.
+	 *
+	 * @return void
+	 */
+	public function test_plus_one_does_not_change_the_needed_amount(): void {
+		$item = new Item( 1, 1, 1, new ItemData( 'Cheese', '', 800.0, 'g' ), [ 1 ], [ 1 => 200.0 ], [ 1 ] );
+
+		$this->assertSame( 600.0, $item->missing() );
+		$this->assertFalse( $item->is_covered() );
+	}
+
+	/**
 	 * Builds an item.
 	 *
 	 * @param float|null             $amount Needed amount.

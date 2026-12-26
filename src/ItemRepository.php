@@ -22,6 +22,11 @@ final class ItemRepository {
 	private const PREFIX_BRING  = '_food_friends_bring_';
 
 	/**
+	 * Precedes the ID of the user whose plus one wants the item.
+	 */
+	private const PREFIX_PLUS_ONE_WANT = '_food_friends_plus_one_want_';
+
+	/**
 	 * Adds the hooks.
 	 *
 	 * @return void
@@ -70,7 +75,7 @@ final class ItemRepository {
 	}
 
 	/**
-	 * Deletes the responses of a removed user, their pledges can no longer be counted on.
+	 * Deletes the responses and plus ones of a removed user, their pledges can no longer be counted on.
 	 *
 	 * @param int $user_id User ID.
 	 *
@@ -79,6 +84,8 @@ final class ItemRepository {
 	public static function delete_responses_of_user( int $user_id ): void {
 		delete_post_meta_by_key( self::PREFIX_WANT . $user_id );
 		delete_post_meta_by_key( self::PREFIX_BRING . $user_id );
+		delete_post_meta_by_key( self::PREFIX_PLUS_ONE_WANT . $user_id );
+		Event::delete_plus_ones_of_user( $user_id );
 	}
 
 	/**
@@ -255,6 +262,30 @@ final class ItemRepository {
 	}
 
 	/**
+	 * Saves that the plus one of a user wants an item.
+	 *
+	 * @param int $item_id Item ID.
+	 * @param int $user_id User ID.
+	 *
+	 * @return void
+	 */
+	public function set_plus_one_want( int $item_id, int $user_id ): void {
+		update_post_meta( $item_id, self::PREFIX_PLUS_ONE_WANT . $user_id, '1' );
+	}
+
+	/**
+	 * Removes that the plus one of a user wants an item.
+	 *
+	 * @param int $item_id Item ID.
+	 * @param int $user_id User ID.
+	 *
+	 * @return void
+	 */
+	public function remove_plus_one_want( int $item_id, int $user_id ): void {
+		delete_post_meta( $item_id, self::PREFIX_PLUS_ONE_WANT . $user_id );
+	}
+
+	/**
 	 * Saves that a user brings an item.
 	 *
 	 * @param int        $item_id Item ID.
@@ -301,14 +332,17 @@ final class ItemRepository {
 	 * @return Item
 	 */
 	private function to_item( WP_Post $post ): Item {
-		$wants  = [];
-		$brings = [];
+		$wants          = [];
+		$brings         = [];
+		$plus_one_wants = [];
 
 		foreach ( get_post_meta( $post->ID ) as $key => $values ) {
 			if ( \str_starts_with( $key, self::PREFIX_WANT ) ) {
 				$wants[] = (int) \substr( $key, \strlen( self::PREFIX_WANT ) );
 			} elseif ( \str_starts_with( $key, self::PREFIX_BRING ) ) {
 				$brings[ (int) \substr( $key, \strlen( self::PREFIX_BRING ) ) ] = self::to_amount( \end( $values ) );
+			} elseif ( \str_starts_with( $key, self::PREFIX_PLUS_ONE_WANT ) ) {
+				$plus_one_wants[] = (int) \substr( $key, \strlen( self::PREFIX_PLUS_ONE_WANT ) );
 			}
 		}
 
@@ -325,6 +359,7 @@ final class ItemRepository {
 			),
 			$wants,
 			$brings,
+			$plus_one_wants,
 		);
 	}
 }

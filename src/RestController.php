@@ -60,16 +60,19 @@ final class RestController {
 			$this->can_participate( ... ),
 			[
 				'want' => $flag,
+				'want_plus_one' => $flag,
 				'bring' => $flag,
 			],
 		);
+		$this->route( self::EVENT_ROUTE . '/plus-one', 'PUT', $this->set_plus_one( ... ), $this->can_participate( ... ) );
+		$this->route( self::EVENT_ROUTE . '/plus-one', 'DELETE', $this->remove_plus_one( ... ), $this->can_participate( ... ) );
 		$this->route( self::EVENT_ROUTE . '/closed', 'PUT', $this->set_closed( ... ), $this->can_organize( ... ), [ 'closed' => $flag + [ 'required' => true ] ] );
 		$this->route( self::EVENT_ROUTE . '/import', 'POST', $this->import( ... ), $this->can_organize( ... ), [ 'include_duplicates' => $flag ] );
 		$this->route( self::EVENT_ROUTE . '/import/preview', 'POST', $this->preview_import( ... ), $this->can_organize( ... ) );
 		$this->route( self::ITEM_ROUTE, 'PUT', $this->update_item( ... ), $this->can_edit_item( ... ) );
 		$this->route( self::ITEM_ROUTE, 'DELETE', $this->delete_item( ... ), $this->can_edit_item( ... ) );
-		$this->route( self::ITEM_ROUTE . '/want', 'PUT', $this->set_want( ... ), $this->can_respond( ... ) );
-		$this->route( self::ITEM_ROUTE . '/want', 'DELETE', $this->remove_want( ... ), $this->can_respond( ... ) );
+		$this->route( self::ITEM_ROUTE . '/want', 'PUT', $this->set_want( ... ), $this->can_respond( ... ), [ 'plus_one' => $flag ] );
+		$this->route( self::ITEM_ROUTE . '/want', 'DELETE', $this->remove_want( ... ), $this->can_respond( ... ), [ 'plus_one' => $flag ] );
 		$this->route( self::ITEM_ROUTE . '/bring', 'PUT', $this->set_bring( ... ), $this->can_respond( ... ) );
 		$this->route( self::ITEM_ROUTE . '/bring', 'DELETE', $this->remove_bring( ... ), $this->can_respond( ... ) );
 	}
@@ -174,6 +177,9 @@ final class RestController {
 		$event_id = $this->url_id( $request, 'event_id' );
 		$user_id  = get_current_user_id();
 		$data     = ItemData::from_input( $request->get_params() );
+		if ( $request['want_plus_one'] === true ) {
+			$this->require_plus_one( $event_id );
+		}
 
 		$item_id = $this->items->create( $event_id, $data, $user_id );
 		if ( $item_id === 0 ) {
@@ -183,11 +189,50 @@ final class RestController {
 		if ( $request['want'] === true ) {
 			$this->items->set_want( $item_id, $user_id );
 		}
+		if ( $request['want_plus_one'] === true ) {
+			$this->items->set_plus_one_want( $item_id, $user_id );
+		}
 		if ( $request['bring'] === true ) {
 			$this->items->set_bring( $item_id, $user_id, null );
 		}
 
 		return $this->state( $event_id, 201 );
+	}
+
+	/**
+	 * Saves the plus one of the current user, or changes their name.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 *
+	 * @throws InvalidInput If the name is not usable.
+	 */
+	public function set_plus_one( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$event_id = $this->url_id( $request, 'event_id' );
+		$name     = ItemData::parse_text( $request['name'], __( 'Name', 'food-with-friends' ) );
+		Event::find( $event_id )?->set_plus_one( get_current_user_id(), $name );
+
+		return $this->state( $event_id );
+	}
+
+	/**
+	 * Removes the plus one of the current user together with their requests.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function remove_plus_one( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$event_id = $this->url_id( $request, 'event_id' );
+		$user_id  = get_current_user_id();
+
+		Event::find( $event_id )?->remove_plus_one( $user_id );
+		foreach ( $this->items->all( $event_id ) as $item ) {
+			$this->items->remove_plus_one_want( $item->id, $user_id );
+		}
+
+		return $this->state( $event_id );
 	}
 
 	/**
@@ -304,27 +349,40 @@ final class RestController {
 	}
 
 	/**
-	 * Saves that the current user wants the item.
+	 * Saves that the current user or their plus one wants the item.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 *
 	 * @return WP_REST_Response|WP_Error
+	 *
+	 * @throws InvalidInput If the user has no plus one.
 	 */
 	public function set_want( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$this->items->set_want( $this->url_id( $request, 'item_id' ), get_current_user_id() );
+		$item_id = $this->url_id( $request, 'item_id' );
+		if ( $request['plus_one'] === true ) {
+			$this->require_plus_one( $this->items->find( $item_id )->event_id ?? 0 );
+			$this->items->set_plus_one_want( $item_id, get_current_user_id() );
+		} else {
+			$this->items->set_want( $item_id, get_current_user_id() );
+		}
 
 		return $this->state_of_item( $request );
 	}
 
 	/**
-	 * Removes that the current user wants the item.
+	 * Removes that the current user or their plus one wants the item.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 *
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function remove_want( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$this->items->remove_want( $this->url_id( $request, 'item_id' ), get_current_user_id() );
+		$item_id = $this->url_id( $request, 'item_id' );
+		if ( $request['plus_one'] === true ) {
+			$this->items->remove_plus_one_want( $item_id, get_current_user_id() );
+		} else {
+			$this->items->remove_want( $item_id, get_current_user_id() );
+		}
 
 		return $this->state_of_item( $request );
 	}
@@ -356,6 +414,21 @@ final class RestController {
 		$this->items->remove_bring( $this->url_id( $request, 'item_id' ), get_current_user_id() );
 
 		return $this->state_of_item( $request );
+	}
+
+	/**
+	 * Checks that the current user has a plus one in the event.
+	 *
+	 * @param int $event_id Event ID.
+	 *
+	 * @return void
+	 *
+	 * @throws InvalidInput If there is none.
+	 */
+	private function require_plus_one( int $event_id ): void {
+		if ( ! isset( Event::find( $event_id )?->plus_ones()[ get_current_user_id() ] ) ) {
+			throw new InvalidInput( __( 'Please add your plus one first.', 'food-with-friends' ) );
+		}
 	}
 
 	/**

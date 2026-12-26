@@ -67,6 +67,20 @@
 	flex-shrink: 0;
 }
 
+/* Second person without an account */
+.food-friends-closing + details {
+	margin-block-start: 0.5rem;
+}
+
+.food-friends-closing + details form {
+	padding-block: 0.25rem 0.5rem;
+}
+
+.food-friends-closing + details .food-friends-field {
+	margin-block-start: 0.5rem;
+	max-width: 24rem;
+}
+
 /* Items */
 .food-friends-items {
 	list-style: none;
@@ -240,7 +254,7 @@
 	margin-block-start: 0.625rem;
 }
 
-.food-friends-actions > button:last-child {
+.food-friends-actions > button:last-child:not(:first-child) {
 	margin-inline-start: auto;
 }
 
@@ -253,6 +267,7 @@
 
 .food-friends-check input {
 	accent-color: currentcolor;
+	flex-shrink: 0;
 	height: 1.25rem;
 	margin: 0;
 	width: 1.25rem;

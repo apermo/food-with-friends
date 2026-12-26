@@ -221,6 +221,7 @@
 
 		return [
 			closingSection( event ),
+			event.can_participate && plusOneSection( event ),
 			listSection( event, items ),
 			event.can_participate && addSection( event, items ),
 			items.length > 0 && shoppingSection( event, items ),
@@ -252,6 +253,101 @@
 		);
 	}
 
+	/**
+	 * Renders the form for a second person without an account.
+	 */
+	function plusOneSection( event ) {
+		const prefix = 'food-friends-plus-one';
+		const path = `/events/${ eventId }/plus-one`;
+		const plusOne = event.plus_one;
+		let title = __( 'I am coming with a plus one', 'food-with-friends' );
+		if ( plusOne ) {
+			title = plusOne.name
+				? sprintf( /* translators: %s: name of the plus one */ __( 'You are coming with %s', 'food-with-friends' ), plusOne.name )
+				: __( 'You are coming with a plus one', 'food-with-friends' );
+		}
+
+		return h(
+			'details',
+			{ id: prefix },
+			h( 'summary', { id: `${ prefix }-summary` }, title ),
+			h(
+				'form',
+				{
+					onsubmit: ( submitEvent ) => {
+						submitEvent.preventDefault();
+						change( 'PUT', path, { name: value( `${ prefix }-name` ) }, {
+							message: __( 'Your plus one is saved.', 'food-with-friends' ),
+							trigger: `${ prefix }-save`,
+							focus: `${ prefix }-summary`,
+							reset: prefix,
+						} );
+					},
+				},
+				! plusOne && h( 'p', {}, __( 'You can then choose for each item whether you, your plus one or both of you want it.', 'food-with-friends' ) ),
+				field( __( 'Name of your plus one (optional)', 'food-with-friends' ), `${ prefix }-name`, {
+					type: 'text',
+					maxlength: '100',
+					autocomplete: 'off',
+					value: plusOne ? plusOne.name : '',
+				} ),
+				h(
+					'div',
+					{ class: 'food-friends-actions' },
+					h(
+						'button',
+						{ type: 'submit', class: 'food-friends-button wp-element-button', id: `${ prefix }-save` },
+						plusOne ? __( 'Save name', 'food-with-friends' ) : __( 'Add plus one', 'food-with-friends' ),
+					),
+					plusOne && button( __( 'Remove plus one', 'food-with-friends' ), {
+						class: 'food-friends-toggle',
+						id: `${ prefix }-remove`,
+						onclick: () => {
+							if ( window.confirm( __( 'Remove your plus one and everything they want?', 'food-with-friends' ) ) ) {
+								change( 'DELETE', path, {}, {
+									message: __( 'Your plus one and their requests are removed.', 'food-with-friends' ),
+									trigger: `${ prefix }-remove`,
+									focus: `${ prefix }-summary`,
+									reset: prefix,
+								} );
+							}
+						},
+					} ),
+				),
+			),
+		);
+	}
+
+	/**
+	 * Returns the label for requests of the own plus one.
+	 */
+	function plusOneWantLabel() {
+		const { name } = state.event.plus_one;
+		return name
+			? sprintf( /* translators: %s: name of the plus one */ __( '%s wants this', 'food-with-friends' ), name )
+			: __( 'My plus one wants this', 'food-with-friends' );
+	}
+
+	/**
+	 * Lists everyone who wants an item, plus ones directly after the guest they come with.
+	 */
+	function wanters( item ) {
+		const plusOneOf = ( user ) => item.plus_one_wants.find( ( host ) => host.id === user.id );
+		const plusOneText = ( host ) => host.plus_one
+			? sprintf( /* translators: 1: name of the plus one, 2: name of the guest they come with */ __( '%1$s (with %2$s)', 'food-with-friends' ), host.plus_one, host.name )
+			: sprintf( /* translators: %s: name of a guest */ __( 'plus one of %s', 'food-with-friends' ), host.name );
+
+		const names = item.wants.flatMap( ( user ) => {
+			const host = plusOneOf( user );
+			if ( ! host ) {
+				return user.name;
+			}
+			return host.plus_one ? [ user.name, plusOneText( host ) ] : `${ user.name } +1`;
+		} );
+		const alone = item.plus_one_wants.filter( ( host ) => ! item.wants.some( ( user ) => user.id === host.id ) );
+		return [ ...names, ...alone.map( plusOneText ) ];
+	}
+
 	function listSection( event, items ) {
 		return h(
 			'section',
@@ -267,17 +363,18 @@
 
 	function itemView( event, item ) {
 		const id = `food-friends-item-${ item.id }`;
+		const wantedBy = wanters( item );
 
 		return h(
 			'li',
 			{ id },
 			pan( item ),
 			h( 'p', { class: 'food-friends-name' }, h( 'strong', {}, item.name ), ' ', h( 'span', { class: 'food-friends-need' }, needText( item ) ) ),
-			( item.wants.length > 0 || item.brings.length > 0 ) && h(
+			( wantedBy.length > 0 || item.brings.length > 0 ) && h(
 				'p',
 				{ class: 'food-friends-people' },
 				/* translators: %s: names */
-				item.wants.length > 0 && h( 'span', {}, sprintf( __( 'Wanted by: %s', 'food-with-friends' ), item.wants.map( ( user ) => user.name ).join( ', ' ) ) ),
+				wantedBy.length > 0 && h( 'span', {}, sprintf( __( 'Wanted by: %s', 'food-with-friends' ), wantedBy.join( ', ' ) ) ),
 				' ',
 				/* translators: %s: names with amounts */
 				item.brings.length > 0 && h( 'span', {}, sprintf( __( 'Brought by: %s', 'food-with-friends' ), bringers( item ) ) ),
@@ -344,6 +441,24 @@
 		return sprintf( __( '%1$s of %2$s missing', 'food-with-friends' ), formatAmount( item.missing, item.unit ), formatAmount( item.amount, item.unit ) );
 	}
 
+	function wantToggle( item, id, label, pressed, body ) {
+		return h(
+			'button',
+			{
+				type: 'button',
+				class: 'food-friends-toggle',
+				id,
+				'aria-pressed': String( pressed ),
+				onclick: () => change( pressed ? 'DELETE' : 'PUT', `/items/${ item.id }/want`, body, {
+					trigger: id,
+					message: pressed ? __( 'Request removed.', 'food-with-friends' ) : __( 'Request saved.', 'food-with-friends' ),
+				} ),
+			},
+			label,
+			hidden( ': ' + item.name ),
+		);
+	}
+
 	function responseControls( item, id ) {
 		const mine = myPledge( item );
 		const amountId = `${ id }-amount`;
@@ -356,21 +471,8 @@
 		const context = hidden( ': ' + item.name );
 
 		return [
-			h(
-				'button',
-				{
-					type: 'button',
-					class: 'food-friends-toggle',
-					id: `${ id }-want`,
-					'aria-pressed': String( item.i_want ),
-					onclick: () => change( item.i_want ? 'DELETE' : 'PUT', `/items/${ item.id }/want`, {}, {
-						trigger: `${ id }-want`,
-						message: item.i_want ? __( 'Request removed.', 'food-with-friends' ) : __( 'Request saved.', 'food-with-friends' ),
-					} ),
-				},
-				__( 'I want this', 'food-with-friends' ),
-				context.cloneNode( true ),
-			),
+			wantToggle( item, `${ id }-want`, __( 'I want this', 'food-with-friends' ), item.i_want, {} ),
+			state.event.plus_one && wantToggle( item, `${ id }-want-plus-one`, plusOneWantLabel(), item.my_plus_one_wants, { plus_one: true } ),
 			h(
 				'form',
 				{
@@ -515,7 +617,12 @@
 					onsubmit: ( submitEvent ) => {
 						submitEvent.preventDefault();
 						const input = itemInput( prefix );
-						const body = { ...input, want: isChecked( `${ prefix }-want` ), bring: isChecked( `${ prefix }-bring` ) };
+						const body = {
+							...input,
+							want: isChecked( `${ prefix }-want` ),
+							want_plus_one: Boolean( event.plus_one ) && isChecked( `${ prefix }-want-plus-one` ),
+							bring: isChecked( `${ prefix }-bring` ),
+						};
 						change( 'POST', `/events/${ eventId }/items`, body, {
 							/* translators: %s: item name */
 							message: sprintf( __( '"%s" is on the list.', 'food-with-friends' ), input.name ),
@@ -530,6 +637,7 @@
 					'div',
 					{ class: 'food-friends-actions' },
 					checkbox( __( 'I want this', 'food-with-friends' ), `${ prefix }-want`, ! event.is_organizer ),
+					event.plus_one && checkbox( plusOneWantLabel(), `${ prefix }-want-plus-one`, false ),
 					checkbox( __( 'I bring this', 'food-with-friends' ), `${ prefix }-bring`, false ),
 					h( 'button', { type: 'submit', class: 'food-friends-button wp-element-button', id: `${ prefix }-button` }, __( 'Add to the list', 'food-with-friends' ) ),
 				),
