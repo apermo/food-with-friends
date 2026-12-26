@@ -280,11 +280,11 @@
 					h( 'span', { class: 'food-friends-pan' } ),
 					h( 'span', { class: plusOne ? 'food-friends-pan' : 'food-friends-pan is-free' } ),
 				),
-				h( 'span', {}, title ),
-				// Screen readers already announce whether the section is open.
+				h( 'span', { class: 'food-friends-title' }, title ),
+				' ',
 				h(
 					'span',
-					{ class: 'food-friends-hint', 'aria-hidden': 'true' },
+					{ class: 'food-friends-hint' },
 					h( 'span', { class: 'food-friends-when-closed' }, plusOne ? __( 'Change', 'food-with-friends' ) : __( 'Add', 'food-with-friends' ) ),
 					h( 'span', { class: 'food-friends-when-open' }, __( 'Close', 'food-with-friends' ) ),
 				),

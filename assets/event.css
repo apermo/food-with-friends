@@ -416,7 +416,8 @@
 #food-friends-plus-one > summary {
 	align-items: center;
 	display: flex;
-	gap: 0.75rem;
+	flex-wrap: wrap;
+	gap: 0 0.75rem;
 	list-style: none;
 	padding-block: 0.5rem;
 	width: auto;
@@ -424,6 +425,11 @@
 
 #food-friends-plus-one > summary::-webkit-details-marker {
 	display: none;
+}
+
+/* With large text, the title moves to its own line instead of breaking after every letter. */
+#food-friends-plus-one .food-friends-title {
+	flex: 1 1 8rem;
 }
 
 .food-friends-pair {

@@ -155,6 +155,19 @@ test.describe('Coming with a plus one', () => {
         expect(overflow).toBeLessThanOrEqual(1);
     });
 
+    test('the section stays readable with large text on a phone', async () => {
+        await ben.goto(url);
+        await expect(ben.getByRole('group').filter({ has: summary(ben) })).toBeVisible();
+        const style = await ben.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+        const title = await summary(ben).getByText('I am coming with a plus one').boundingBox();
+        expect(title.width).toBeGreaterThan(200);
+        await expectNoA11yViolations(ben, { include: '#food-friends-plus-one' });
+        await style.evaluate((element) => element.remove());
+
+        // The visible action is part of the name, so voice control finds it.
+        await expect(summary(ben)).toHaveAccessibleName('I am coming with a plus one Add');
+    });
+
     test('an outdated page updates itself when the plus one is gone', async () => {
         await ben.goto(url);
         await summary(ben).click();
