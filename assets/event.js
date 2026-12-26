@@ -270,7 +270,25 @@
 		return h(
 			'details',
 			{ id: prefix },
-			h( 'summary', { id: `${ prefix }-summary` }, title ),
+			h(
+				'summary',
+				{ id: `${ prefix }-summary` },
+				// One pan per person, the second one is only outlined until it belongs to someone. Decorative.
+				h(
+					'span',
+					{ class: 'food-friends-pair', 'aria-hidden': 'true' },
+					h( 'span', { class: 'food-friends-pan' } ),
+					h( 'span', { class: plusOne ? 'food-friends-pan' : 'food-friends-pan is-free' } ),
+				),
+				h( 'span', {}, title ),
+				// Screen readers already announce whether the section is open.
+				h(
+					'span',
+					{ class: 'food-friends-hint', 'aria-hidden': 'true' },
+					h( 'span', { class: 'food-friends-when-closed' }, plusOne ? __( 'Change', 'food-with-friends' ) : __( 'Add', 'food-with-friends' ) ),
+					h( 'span', { class: 'food-friends-when-open' }, __( 'Close', 'food-with-friends' ) ),
+				),
+			),
 			h(
 				'form',
 				{
@@ -284,36 +302,38 @@
 						} );
 					},
 				},
-				! plusOne && h( 'p', {}, __( 'You can then choose for each item whether you, your plus one or both of you want it.', 'food-with-friends' ) ),
-				field( __( 'Name of your plus one (optional)', 'food-with-friends' ), `${ prefix }-name`, {
+				field( __( 'Name (optional)', 'food-with-friends' ), `${ prefix }-name`, {
 					type: 'text',
 					maxlength: '100',
 					autocomplete: 'off',
 					value: plusOne ? plusOne.name : '',
 				} ),
 				h(
-					'div',
-					{ class: 'food-friends-actions' },
-					h(
-						'button',
-						{ type: 'submit', class: 'food-friends-button wp-element-button', id: `${ prefix }-save` },
-						plusOne ? __( 'Save name', 'food-with-friends' ) : __( 'Add plus one', 'food-with-friends' ),
-					),
-					plusOne && button( __( 'Remove plus one', 'food-with-friends' ), {
-						class: 'food-friends-toggle',
-						id: `${ prefix }-remove`,
-						onclick: () => {
-							if ( window.confirm( __( 'Remove your plus one and everything they want?', 'food-with-friends' ) ) ) {
-								change( 'DELETE', path, {}, {
-									message: __( 'Your plus one and their requests are removed.', 'food-with-friends' ),
-									trigger: `${ prefix }-remove`,
-									focus: `${ prefix }-summary`,
-									reset: prefix,
-								} );
-							}
-						},
-					} ),
+					'button',
+					{ type: 'submit', class: 'food-friends-button wp-element-button', id: `${ prefix }-save` },
+					plusOne ? __( 'Save name', 'food-with-friends' ) : __( 'Add plus one', 'food-with-friends' ),
 				),
+				plusOne
+					? h(
+						'button',
+						{
+							type: 'button',
+							class: 'food-friends-quiet',
+							id: `${ prefix }-remove`,
+							onclick: () => {
+								if ( window.confirm( __( 'Remove your plus one and everything they want?', 'food-with-friends' ) ) ) {
+									change( 'DELETE', path, {}, {
+										message: __( 'Your plus one and their requests are removed.', 'food-with-friends' ),
+										trigger: `${ prefix }-remove`,
+										focus: `${ prefix }-summary`,
+										reset: prefix,
+									} );
+								}
+							},
+						},
+						__( 'Remove plus one', 'food-with-friends' ),
+					)
+					: h( 'p', {}, __( 'You can then choose for each item whether you, your plus one or both of you want it.', 'food-with-friends' ) ),
 			),
 		);
 	}

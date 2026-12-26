@@ -12,6 +12,7 @@ test.describe('Coming with a plus one', () => {
     let url;
 
     const item = (page, name) => page.locator('.food-friends-items > li').filter({ has: page.getByText(name, { exact: true }) });
+    const summary = (page) => page.locator('#food-friends-plus-one-summary');
     const wantedBy = (page, name) => item(page, name).locator('.food-friends-people > span').filter({ hasText: 'Wanted by' });
     const addItem = async (page, name, { me = false, plusOne = false } = {}) => {
         await page.getByLabel('What?').last().fill(name);
@@ -41,10 +42,11 @@ test.describe('Coming with a plus one', () => {
     });
 
     test('a guest adds a plus one without a name', async () => {
-        await anna.getByText('I am coming with a plus one').click();
+        await summary(anna).click();
         await anna.getByRole('button', { name: 'Add plus one' }).click();
         await expect(anna.getByRole('status')).toHaveText('Your plus one is saved.');
-        await expect(anna.getByText('You are coming with a plus one')).toBeFocused();
+        await expect(summary(anna)).toContainText('You are coming with a plus one');
+        await expect(summary(anna)).toBeFocused();
 
         const cheese = item(anna, 'Cheese');
         const plusOneWants = cheese.getByRole('button', { name: 'My plus one wants this' });
@@ -59,10 +61,10 @@ test.describe('Coming with a plus one', () => {
     });
 
     test('the name appears everywhere once it is known', async () => {
-        await anna.getByText('You are coming with a plus one').click();
-        await anna.getByLabel('Name of your plus one').fill('Clara');
+        await summary(anna).click();
+        await anna.getByLabel('Name (optional)').fill('Clara');
         await anna.getByRole('button', { name: 'Save name' }).click();
-        await expect(anna.getByText('You are coming with Clara')).toBeVisible();
+        await expect(summary(anna).getByText('You are coming with Clara')).toBeVisible();
         await expect(wantedBy(anna, 'Cheese')).toHaveText('Wanted by: Anna, Clara (with Anna)');
         await expect(item(anna, 'Cheese').getByRole('button', { name: 'Clara wants this' })).toHaveAttribute('aria-pressed', 'true');
 
@@ -108,15 +110,15 @@ test.describe('Coming with a plus one', () => {
     });
 
     test('unusable names are explained and stay in the field', async () => {
-        await anna.getByText('You are coming with Clara').click();
-        const name = anna.getByLabel('Name of your plus one');
+        await summary(anna).click();
+        const name = anna.getByLabel('Name (optional)');
         await name.evaluate((input) => input.removeAttribute('maxlength'));
         await name.fill('a'.repeat(101));
         await anna.getByRole('button', { name: 'Save name' }).click();
         await expect(anna.getByRole('alert')).toContainText('must not be longer than 100 characters');
         await expect(name).toHaveValue('a'.repeat(101));
         await anna.reload();
-        await expect(anna.getByText('You are coming with Clara')).toBeVisible();
+        await expect(summary(anna).getByText('You are coming with Clara')).toBeVisible();
     });
 
     test('markup in the name is shown as text', async () => {
@@ -137,11 +139,11 @@ test.describe('Coming with a plus one', () => {
     });
 
     test('planner is accessible and fits a phone', async () => {
-        await anna.getByText('You are coming with Clara').click();
-        await expect(anna.getByLabel('Name of your plus one')).toBeVisible();
+        await summary(anna).click();
+        await expect(anna.getByLabel('Name (optional)')).toBeVisible();
         await expectNoA11yViolations(anna, { include: '#food-friends' });
 
-        await anna.getByLabel('Name of your plus one').fill('Maximiliane-Charlotte'.repeat(4));
+        await anna.getByLabel('Name (optional)').fill('Maximiliane-Charlotte'.repeat(4));
         await anna.getByRole('button', { name: 'Save name' }).click();
         await expect(anna.getByRole('status')).toHaveText('Your plus one is saved.');
         const overflow = await anna.evaluate(() => {
@@ -171,15 +173,16 @@ test.describe('Coming with a plus one', () => {
     });
 
     test('removing the plus one removes only their requests', async () => {
-        await anna.getByText('You are coming with').click();
+        await summary(anna).click();
         anna.once('dialog', (dialog) => dialog.dismiss());
         await anna.getByRole('button', { name: 'Remove plus one' }).click();
-        await expect(anna.getByText('You are coming with')).toBeVisible();
+        await expect(summary(anna).getByText('You are coming with')).toBeVisible();
 
         anna.once('dialog', (dialog) => dialog.accept());
         await anna.getByRole('button', { name: 'Remove plus one' }).click();
         await expect(anna.getByRole('status')).toHaveText('Your plus one and their requests are removed.');
-        await expect(anna.getByText('I am coming with a plus one')).toBeFocused();
+        await expect(summary(anna)).toContainText('I am coming with a plus one');
+        await expect(summary(anna)).toBeFocused();
         await expect(wantedBy(anna, 'Grapes')).toHaveText('Wanted by: Anna');
         await expect(wantedBy(anna, 'Pears')).toHaveText('Wanted by: Ben');
         await expect(wantedBy(anna, 'Tofu')).toHaveText('Wanted by: Ben');
